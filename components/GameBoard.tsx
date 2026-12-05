@@ -73,8 +73,8 @@ function parseLocalDate(value: string) {
   return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0, 0);
 }
 
-function getWeekStart() {
-  const now = new Date();
+function getWeekStart(today: string) {
+  const now = parseLocalDate(today);
   const jsDay = now.getDay();
   const diffToMonday = jsDay === 0 ? -6 : 1 - jsDay;
   const monday = new Date(now);
@@ -89,9 +89,24 @@ function addDays(value: string, days: number) {
   return formatLocalDate(date);
 }
 
-function getCurrentDayKey(): DayKey {
-  const jsDay = new Date().getDay();
+function getCurrentDayKey(today: string): DayKey {
+  const jsDay = parseLocalDate(today).getDay();
   return DAYS[(jsDay + 6) % 7];
+}
+
+function changeTestDate(date: string, firstVisit = false) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("testDate", date);
+  if (firstVisit) url.searchParams.set("testFirstVisit", "1");
+  else url.searchParams.delete("testFirstVisit");
+  window.location.assign(url.toString());
+}
+
+function removeTestDate() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("testDate");
+  url.searchParams.delete("testFirstVisit");
+  window.location.assign(url.toString());
 }
 
 function getWeekLabel(weekStart: string) {
@@ -176,7 +191,10 @@ export default function GameBoard({
   groupName,
   inviteCode,
   members,
-  gameOptions
+  gameOptions,
+  simulatedDate,
+  testFirstVisit,
+  testToolsEnabled
 }: {
   currentUserId: string;
   displayName: string;
@@ -185,12 +203,17 @@ export default function GameBoard({
   inviteCode: string;
   members: Member[];
   gameOptions: Array<{ id: string; name: string }>;
+  simulatedDate: string | null;
+  testFirstVisit: boolean;
+  testToolsEnabled: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
-  const weekStart = useMemo(() => getWeekStart(), []);
+  const realToday = formatLocalDate(new Date());
+  const currentDate = simulatedDate ?? realToday;
+  const weekStart = useMemo(() => getWeekStart(currentDate), [currentDate]);
   const weekLabel = useMemo(() => getWeekLabel(weekStart), [weekStart]);
-  const today = getCurrentDayKey();
-  const isSunday = new Date().getDay() === 0;
+  const today = getCurrentDayKey(currentDate);
+  const isSunday = parseLocalDate(currentDate).getDay() === 0;
   const migrationAttempted = useRef(false);
   const privateThemesHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const privateThemeRevealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -786,13 +809,15 @@ export default function GameBoard({
   useEffect(() => {
     if (!ready || !potReady || !settlementWeekId.current) return;
     const previousWeek = settlementWeekStart;
-    if (lastCelebratedWeek === previousWeek) return;
+    if (lastCelebratedWeek === previousWeek && !testFirstVisit) return;
     setShowWeekResult(true);
-    setLastCelebratedWeek(previousWeek);
-    void persistPreferences({ lastCelebratedWeek: previousWeek });
+    if (!testFirstVisit && !simulatedDate) {
+      setLastCelebratedWeek(previousWeek);
+      void persistPreferences({ lastCelebratedWeek: previousWeek });
+    }
   // Keep an unsettled result available after Monday if the user misses that day.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, potReady, lastCelebratedWeek, settlementWeekStart]);
+  }, [ready, potReady, lastCelebratedWeek, settlementWeekStart, testFirstVisit, simulatedDate]);
 
   useEffect(() => {
     if (!ready) return;
@@ -1384,6 +1409,35 @@ export default function GameBoard({
             <p className="sub">{weekLabel} · Today is {today}</p>
           </div>
         </header>
+
+        {testToolsEnabled && (
+          <section className="testClock" aria-label="Test date controls">
+            <div>
+              <p className="eyebrow">PREVIEW TEST TOOLS</p>
+              <p className="testClockDescription">
+                {simulatedDate ? "Simulating " + simulatedDate : "Using today's date"}
+                {testFirstVisit ? " · replaying first-visit celebration" : ""}
+              </p>
+            </div>
+            <form
+              className="testClockControls"
+              onSubmit={event => {
+                event.preventDefault();
+                const formData = new FormData(event.currentTarget);
+                const date = String(formData.get("testDate") || "");
+                if (date) changeTestDate(date);
+              }}
+            >
+              <label htmlFor="test-date">Simulate date</label>
+              <input id="test-date" name="testDate" type="date" defaultValue={simulatedDate ?? ""} required />
+              <button type="submit">Load day</button>
+              <button type="button" onClick={() => changeTestDate(simulatedDate ?? currentDate, true)}>
+                Reload as first visit
+              </button>
+              {simulatedDate && <button type="button" onClick={removeTestDate}>Use real date</button>}
+            </form>
+          </section>
+        )}
 
         {syncError && (
           <button className="syncNotice" onClick={() => void loadData(false)}>
