@@ -7,11 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home({ searchParams }: { searchParams: Promise<{
-  game?: string | string[];
-  testDate?: string | string[];
-  testFirstVisit?: string | string[];
-}> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<{ game?: string | string[] }> }) {
   if (!hasSupabaseConfig()) {
     return <BackendSetup />;
   }
@@ -40,15 +36,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{
 
   const params = await searchParams;
   const requestedGameId = Array.isArray(params.game) ? params.game[0] : params.game;
-  const requestedTestDate = Array.isArray(params.testDate) ? params.testDate[0] : params.testDate;
-  const parsedTestDate = requestedTestDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedTestDate)
-    ? new Date(requestedTestDate + "T12:00:00")
-    : null;
-  const testDate = parsedTestDate && !Number.isNaN(parsedTestDate.getTime()) &&
-    [parsedTestDate.getFullYear(), String(parsedTestDate.getMonth() + 1).padStart(2, "0"), String(parsedTestDate.getDate()).padStart(2, "0")].join("-") === requestedTestDate
-    ? requestedTestDate
-    : null;
-  const testToolsEnabled = process.env.VERCEL_ENV === "preview";
 
   const { data: memberships, error: membershipError } = await supabase
     .from("group_members")
@@ -130,9 +117,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{
       inviteCode={group?.invite_code ?? ""}
       members={members}
       gameOptions={gameOptions}
-      simulatedDate={testToolsEnabled ? testDate : null}
-      testFirstVisit={testToolsEnabled && params.testFirstVisit === "1"}
-      testToolsEnabled={testToolsEnabled}
     />
   );
 }
