@@ -12,6 +12,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .top h1{font-size:clamp(32px,8vw,52px);line-height:.98;letter-spacing:-.05em;margin:0;max-width:480px}
 .top h1 span{color:var(--accent)}
 .sub{color:var(--muted);margin:10px 0 0}
+.testClock{display:grid;gap:12px;margin:0 0 16px;padding:14px;border:1px dashed var(--accent);border-radius:16px;background:color-mix(in srgb,var(--accent) 7%,var(--card));}
+.testClockDescription{margin:0;color:var(--muted);font-size:13px}
+.testClockControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.testClockControls label{color:var(--muted);font-size:12px;font-weight:700}
+.testClockControls input{min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--input);color:var(--text)}
+.testClockControls button{min-height:40px;padding:8px 12px;border:1px solid var(--buttonLine);border-radius:10px;background:var(--button);color:var(--text);cursor:pointer}
+.testClockControls button:hover{border-color:var(--accent)}
 .menuButton{position:fixed;width:72px;height:72px;border:1px solid color-mix(in srgb,var(--text) 12%,transparent);background:color-mix(in srgb,var(--card) 48%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--text);border-radius:22px;font-size:42px;line-height:1;cursor:pointer;display:grid;place-items:center;z-index:40;box-shadow:0 10px 32px rgba(0,0,0,.10);transition:opacity .34s ease,transform .34s cubic-bezier(.22,1,.36,1),background .25s ease,color .25s ease}
 .menuButton span{display:block;transform:translateY(-1px)}
 .menuOverlay{right:max(18px,calc((100vw - 720px)/2 + 18px));top:14px}
