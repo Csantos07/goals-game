@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type PlannerMember = { id: string; displayName: string };
@@ -21,6 +21,8 @@ type PlanEntry = {
   goal_type: "oneTime" | "daily" | null;
   points: number | null;
   is_selected: boolean;
+  created_by: string;
+  drafted_by: string | null;
   updated_at: string;
 };
 
@@ -50,12 +52,14 @@ export default function WeekPlanner({
   groupId,
   currentUserId,
   currentWeekStart,
+  initialPlayerId,
   members,
   onClose
 }: {
   groupId: string;
   currentUserId: string;
   currentWeekStart: string;
+  initialPlayerId: string;
   members: PlannerMember[];
   onClose: () => void;
 }) {
@@ -65,13 +69,17 @@ export default function WeekPlanner({
   const [plan, setPlan] = useState<Plan | null>(null);
   const [entries, setEntries] = useState<PlanEntry[]>([]);
   const [idea, setIdea] = useState("");
-  const [memberFilter, setMemberFilter] = useState("both");
+  const [memberFilter, setMemberFilter] = useState(initialPlayerId);
+  const [draftForId, setDraftForId] = useState(initialPlayerId);
+  const [lockedMemberIds, setLockedMemberIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [starting, setStarting] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const lockHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lockHoldTriggered = useRef(false);
 
   const loadPlan = useCallback(async () => {
     setLoading(true);
@@ -87,6 +95,7 @@ export default function WeekPlanner({
       let result = await readPlan();
       if (result.error) throw result.error;
       let savedPlan = result.data as Plan | null;
+      let createdPlan = false;
 
       if (!savedPlan) {
         const created = await supabase.from("weekly_plans")
@@ -102,24 +111,62 @@ export default function WeekPlanner({
           throw created.error;
         } else {
           savedPlan = created.data as Plan;
+          createdPlan = true;
         }
       }
 
       if (!savedPlan) throw new Error("Could not open this week's plan.");
       setPlan(savedPlan);
 
+      const { data: locks, error: locksError } = await supabase.from("weekly_plan_locks")
+        .select("player_id").eq("plan_id", savedPlan.id);
+      if (locksError) throw locksError;
+      setLockedMemberIds((locks ?? []).map(lock => lock.player_id));
+
       const { data, error: entriesError } = await supabase.from("weekly_plan_entries")
-        .select("id, plan_id, title, entry_type, player_id, assigned_by, goal_type, points, is_selected, updated_at")
+        .select("id, plan_id, title, entry_type, player_id, assigned_by, goal_type, points, is_selected, created_by, drafted_by, updated_at")
         .eq("plan_id", savedPlan.id)
         .order("created_at", { ascending: true });
       if (entriesError) throw entriesError;
-      setEntries((data ?? []) as PlanEntry[]);
+      let planEntries = (data ?? []) as PlanEntry[];
+
+      // Start next week's draft list from this week's active goals. Existing
+      // drafts are treated as the user's edited plan and are left untouched.
+      if (createdPlan && !planEntries.some(entry => entry.entry_type === "draft") && savedPlan.status === "planning") {
+        const { data: currentWeek, error: currentWeekError } = await supabase.from("weeks")
+          .select("id").eq("group_id", groupId).eq("starts_on", currentWeekStart).maybeSingle();
+        if (currentWeekError) throw currentWeekError;
+        if (currentWeek) {
+          const { data: currentGoals, error: currentGoalsError } = await supabase.from("goals")
+            .select("player_id, assigned_by, title, goal_type, points")
+            .eq("week_id", currentWeek.id).is("archived_at", null).order("created_at", { ascending: true });
+          if (currentGoalsError) throw currentGoalsError;
+          if (currentGoals?.length) {
+            const { data: carriedDrafts, error: carryError } = await supabase.from("weekly_plan_entries")
+              .insert(currentGoals.map(goal => ({
+                plan_id: savedPlan.id,
+                title: goal.title,
+                entry_type: "draft",
+                player_id: goal.player_id,
+                assigned_by: goal.assigned_by,
+                goal_type: goal.goal_type,
+                points: goal.points,
+                is_selected: goal.player_id === currentUserId,
+                created_by: currentUserId
+              })))
+              .select("id, plan_id, title, entry_type, player_id, assigned_by, goal_type, points, is_selected, created_by, drafted_by, updated_at");
+            if (carryError) throw carryError;
+            planEntries = [...planEntries, ...((carriedDrafts ?? []) as PlanEntry[])];
+          }
+        }
+      }
+      setEntries(planEntries);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Could not load the weekly plan.");
     } finally {
       setLoading(false);
     }
-  }, [currentUserId, groupId, supabase, targetWeekStart]);
+  }, [currentUserId, currentWeekStart, groupId, supabase, targetWeekStart]);
 
   useEffect(() => { void loadPlan(); }, [loadPlan]);
 
@@ -138,10 +185,20 @@ export default function WeekPlanner({
         table: "weekly_plans",
         filter: "id=eq." + plan.id
       }, () => { void loadPlan(); })
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "weekly_plan_locks",
+        filter: "plan_id=eq." + plan.id
+      }, () => { void loadPlan(); })
       .subscribe();
 
     return () => { void supabase.removeChannel(channel); };
   }, [loadPlan, plan?.id, supabase]);
+
+  useEffect(() => () => {
+    if (lockHoldTimer.current) clearTimeout(lockHoldTimer.current);
+  }, []);
 
   async function addIdea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -174,14 +231,14 @@ export default function WeekPlanner({
   }
 
   async function makeDraft(entry: PlanEntry) {
-    if (!members.some(member => member.id === currentUserId)) return;
+    if (!members.some(member => member.id === draftForId) || lockedMemberIds.includes(draftForId)) return;
     await updateEntry(entry.id, {
       entry_type: "draft",
-      player_id: currentUserId,
-      assigned_by: currentUserId,
+      player_id: draftForId,
+      assigned_by: draftForId,
       goal_type: "oneTime",
       points: 50,
-      is_selected: true
+      is_selected: draftForId === currentUserId
     });
   }
 
@@ -195,22 +252,52 @@ export default function WeekPlanner({
     else await loadPlan();
   }
 
-  async function startNextWeek() {
-    if (!plan || plan.status !== "planning" || selectedCount === 0 || starting) return;
+  async function lockMyGoals() {
+    const mySelectedCount = drafts.filter(entry => entry.player_id === currentUserId && entry.is_selected).length;
+    if (!plan || plan.status !== "planning" || mySelectedCount === 0 || starting || lockedMemberIds.includes(currentUserId)) return;
     setStarting(true);
     setError("");
     setNotice("");
+    const { error: lockError } = await supabase.from("weekly_plan_locks").insert({
+      plan_id: plan.id,
+      player_id: currentUserId
+    });
+    if (lockError && lockError.code !== "23505") {
+      setError("Could not lock your goals.");
+      setStarting(false);
+      return;
+    }
+
     const { data, error: startError } = await supabase.rpc("start_weekly_plan", {
       target_plan_id: plan.id
     });
     if (startError) {
-      setError(startError.message);
+      if (startError.message.includes("Each player must lock their own goals")) {
+        setNotice("Your goals are locked. Waiting for the other player to review and lock their goals.");
+      } else {
+        setError(startError.message);
+      }
     } else {
       setPlan({ ...plan, status: "started", started_week_id: data });
-      setNotice("Selected goals are ready for the week of " + targetWeekLabel + ".");
+      setNotice("Everyone has locked their goals for " + targetWeekLabel + ".");
       await loadPlan();
     }
+    if (startError) await loadPlan();
     setStarting(false);
+  }
+
+  function beginLockHold() {
+    if (isStarted || starting || loading || lockedMemberIds.includes(currentUserId)) return;
+    lockHoldTriggered.current = false;
+    lockHoldTimer.current = setTimeout(() => {
+      lockHoldTriggered.current = true;
+      void lockMyGoals();
+    }, 700);
+  }
+
+  function endLockHold() {
+    if (lockHoldTimer.current) clearTimeout(lockHoldTimer.current);
+    lockHoldTimer.current = null;
   }
 
   async function unlockNextWeek() {
@@ -235,8 +322,10 @@ export default function WeekPlanner({
   const ideas = entries.filter(entry => entry.entry_type === "idea");
   const drafts = entries.filter(entry => entry.entry_type === "draft");
   const selectedCount = drafts.filter(entry => entry.is_selected).length;
+  const mySelectedCount = drafts.filter(entry => entry.player_id === currentUserId && entry.is_selected).length;
   const visibleDrafts = memberFilter === "both" ? drafts : drafts.filter(entry => entry.player_id === memberFilter);
   const isStarted = plan?.status === "started";
+  const myGoalsLocked = lockedMemberIds.includes(currentUserId);
 
   return (
     <section className="weeklyPlanner" role="dialog" aria-modal="true" aria-labelledby="planner-title">
@@ -244,9 +333,9 @@ export default function WeekPlanner({
         <button className="plannerBack" type="button" onClick={onClose}>← Back to game</button>
 
         <header className="plannerHeader">
-          <p className="eyebrow">NEXT ITERATION · {targetWeekLabel.toUpperCase()}</p>
-          <h2 id="planner-title">Plan next week.</h2>
-          <p>Brainstorm together, then shape the ideas into goals for everyone.</p>
+          <p className="eyebrow">NEXT WEEK · {targetWeekLabel.toUpperCase()}</p>
+          <h2 id="planner-title">Draft next week’s goals.</h2>
+          <p>Choose who you’re drafting for. Each player reviews and locks their own goals.</p>
         </header>
 
         {isStarted && (
@@ -255,23 +344,6 @@ export default function WeekPlanner({
           </div>
         )}
 
-        <form className="plannerIdeaForm" onSubmit={event => void addIdea(event)}>
-          <label htmlFor="planner-new-idea">Shared brainstorm</label>
-          <div>
-            <input
-              id="planner-new-idea"
-              value={idea}
-              onChange={event => setIdea(event.target.value)}
-              placeholder="Add an idea to discuss…"
-              maxLength={120}
-              disabled={loading || isStarted || saving}
-            />
-            <button type="submit" disabled={loading || isStarted || saving || !idea.trim()}>
-              {saving ? "Adding…" : "Add idea"}
-            </button>
-          </div>
-        </form>
-
         {loading ? (
           <p className="plannerLoading" role="status">Loading the shared plan…</p>
         ) : (
@@ -279,11 +351,18 @@ export default function WeekPlanner({
             <section className="plannerSection" aria-labelledby="planner-ideas-title">
               <div className="plannerSectionHead">
                 <div>
-                  <h3 id="planner-ideas-title">Ideas</h3>
-                  <p>Keep rough thoughts here until you’re ready to make them goals. Unconverted ideas carry into the next planning round.</p>
+                  <h3 id="planner-ideas-title">Backlog</h3>
+                  <p>Ideas stay here until you turn one into a goal for a player.</p>
                 </div>
                 <span>{ideas.length}</span>
               </div>
+              <label className="plannerDraftTarget">
+                Make ideas into goals for
+                <select value={draftForId} disabled={isStarted}
+                  onChange={event => setDraftForId(event.target.value)}>
+                  {members.map(member => <option key={member.id} value={member.id}>{member.displayName}</option>)}
+                </select>
+              </label>
               {ideas.length === 0 ? (
                 <p className="plannerEmpty">No ideas yet. Add one above to start brainstorming.</p>
               ) : (
@@ -302,8 +381,8 @@ export default function WeekPlanner({
                         }}
                       />
                       <button type="button" className="plannerSecondary"
-                        onClick={() => void makeDraft(entry)} disabled={isStarted}>
-                        Make a goal
+                        onClick={() => void makeDraft(entry)} disabled={isStarted || lockedMemberIds.includes(draftForId)}>
+                        {draftForId === currentUserId ? "Make a goal" : "Suggest a goal"}
                       </button>
                       <button type="button" className="plannerRemove" aria-label={"Remove " + entry.title}
                         onClick={() => void deleteEntry(entry.id)} disabled={isStarted}>×</button>
@@ -311,19 +390,28 @@ export default function WeekPlanner({
                   ))}
                 </ul>
               )}
+              <form className="plannerIdeaForm" onSubmit={event => void addIdea(event)}>
+                <div>
+                  <input id="planner-new-idea" value={idea} onChange={event => setIdea(event.target.value)}
+                    placeholder="Add an idea to the backlog…" maxLength={120} disabled={loading || isStarted || saving} />
+                  <button type="submit" disabled={loading || isStarted || saving || !idea.trim()}>
+                    {saving ? "Adding…" : "Add idea"}
+                  </button>
+                </div>
+              </form>
             </section>
 
             <section className="plannerSection" aria-labelledby="planner-drafts-title">
               <div className="plannerSectionHead">
                 <div>
-                  <h3 id="planner-drafts-title">Draft goals</h3>
-                  <p>Choose the player, who set it, the goal type, and points.</p>
+                  <h3 id="planner-drafts-title">Next week’s goals</h3>
+                  <p>Your goals start selected. Suggestions for another player need their approval before they count.</p>
                 </div>
                 <span>{selectedCount} selected</span>
               </div>
               <div className="plannerMemberFilters" role="group" aria-label="Filter draft goals by player">
-                <button type="button" aria-pressed={memberFilter === "both"} onClick={() => setMemberFilter("both")}>Both</button>
-                {members.map(member => <button type="button" key={member.id} aria-pressed={memberFilter === member.id} onClick={() => setMemberFilter(member.id)}>{member.displayName}</button>)}
+                <button type="button" aria-pressed={memberFilter === "both"} onClick={() => { setMemberFilter("both"); setDraftForId(currentUserId); }}>Both</button>
+                {members.map(member => <button type="button" key={member.id} aria-pressed={memberFilter === member.id} onClick={() => { setMemberFilter(member.id); setDraftForId(member.id); }}>{member.displayName}</button>)}
               </div>
               {visibleDrafts.length === 0 ? (
                 <p className="plannerEmpty">Turn an idea into a goal to start building next week.</p>
@@ -333,32 +421,38 @@ export default function WeekPlanner({
                     const playerId = entry.player_id ?? currentUserId;
                     const setBy = entry.assigned_by ?? playerId;
                     const otherMembers = members.filter(member => member.id !== playerId);
+                    const playerName = members.find(member => member.id === playerId)?.displayName ?? "Player";
+                    const creatorName = members.find(member => member.id === (entry.drafted_by ?? entry.created_by))?.displayName;
+                    const isSuggestion = (entry.drafted_by ?? entry.created_by) !== playerId;
+                    const ownerLocked = lockedMemberIds.includes(playerId);
                     return (
                       <li className="plannerDraft" key={entry.id}>
+                        {isSuggestion && <p className="plannerSuggestionNote">Suggested for {playerName}{creatorName ? ` by ${creatorName}` : ""}. {playerId === currentUserId ? "Include it to accept." : `${playerName} must include and lock it.`}</p>}
+                        {ownerLocked && <p className="plannerSuggestionNote">{playerName}&apos;s goals are locked.</p>}
                         <div className="plannerDraftTop">
                           <input
                             aria-label="Edit draft goal title"
                             defaultValue={entry.title}
                             maxLength={120}
                             key={entry.id + entry.updated_at}
-                            disabled={isStarted}
+                            disabled={isStarted || ownerLocked}
                             onBlur={event => {
                               const value = event.currentTarget.value.trim();
                               if (value && value !== entry.title) void updateEntry(entry.id, { title: value });
                             }}
                           />
                           <label className="plannerSelected">
-                            <input type="checkbox" checked={entry.is_selected} disabled={isStarted}
+                            <input type="checkbox" checked={entry.is_selected} disabled={isStarted || ownerLocked || playerId !== currentUserId}
                               onChange={event => void updateEntry(entry.id, { is_selected: event.target.checked })} />
-                            <span>Include</span>
+                            <span>{playerId === currentUserId ? (isSuggestion ? "Accept" : "Include") : "Awaiting"}</span>
                           </label>
                           <button type="button" className="plannerRemove" aria-label={"Remove " + entry.title}
-                            onClick={() => void deleteEntry(entry.id)} disabled={isStarted}>×</button>
+                            onClick={() => void deleteEntry(entry.id)} disabled={isStarted || ownerLocked}>×</button>
                         </div>
                         <div className="plannerFields">
                           <label>
                             For
-                            <select value={playerId} disabled={isStarted}
+                            <select value={playerId} disabled={isStarted || ownerLocked}
                               onChange={event => {
                                 const nextPlayer = event.target.value;
                                 const nextAssigner = setBy === playerId
@@ -366,14 +460,14 @@ export default function WeekPlanner({
                                   : setBy === nextPlayer
                                     ? (members.find(member => member.id !== nextPlayer)?.id ?? nextPlayer)
                                     : setBy;
-                                void updateEntry(entry.id, { player_id: nextPlayer, assigned_by: nextAssigner });
+                                void updateEntry(entry.id, { player_id: nextPlayer, assigned_by: nextAssigner, is_selected: false });
                               }}>
                               {members.map(member => <option key={member.id} value={member.id}>{member.displayName}</option>)}
                             </select>
                           </label>
                           <label>
                             Set by
-                            <select value={setBy} disabled={isStarted}
+                            <select value={setBy} disabled={isStarted || ownerLocked}
                               onChange={event => void updateEntry(entry.id, { assigned_by: event.target.value })}>
                               <option value={playerId}>Self-selected</option>
                               {otherMembers.map(member => (
@@ -383,7 +477,7 @@ export default function WeekPlanner({
                           </label>
                           <label>
                             Type
-                            <select value={entry.goal_type ?? "oneTime"} disabled={isStarted}
+                            <select value={entry.goal_type ?? "oneTime"} disabled={isStarted || ownerLocked}
                               onChange={event => {
                                 const type = event.target.value as "oneTime" | "daily";
                                 void updateEntry(entry.id, { goal_type: type, points: type === "daily" ? 10 : 50 });
@@ -396,7 +490,7 @@ export default function WeekPlanner({
                             Points
                             <input type="number" min="1" max="1000" defaultValue={entry.points ?? 50}
                               key={entry.id + "-points-" + entry.updated_at}
-                              disabled={isStarted}
+                              disabled={isStarted || ownerLocked}
                               onBlur={event => {
                                 const value = Number(event.currentTarget.value);
                                 if (Number.isInteger(value) && value >= 1 && value <= 1000 && value !== entry.points) {
@@ -420,10 +514,18 @@ export default function WeekPlanner({
         {notice && <p className="plannerNotice" role="status">{notice}</p>}
 
         <footer className="plannerFooter">
-          <span>{isStarted ? `Locked for ${targetWeekLabel}. You can unlock and edit before it begins.` : "Selected draft goals will be locked; unconverted ideas carry forward."}</span>
-          <button type="button" className="plannerStart" onClick={() => void (isStarted ? unlockNextWeek() : startNextWeek())}
-            disabled={loading || starting || unlocking || (!isStarted && selectedCount === 0)}>
-            {isStarted ? unlocking ? "Unlocking…" : "Unlock to edit" : starting ? "Locking…" : "Lock goals for next week"}
+          <span>{isStarted ? `Goals are locked for ${targetWeekLabel}.` : myGoalsLocked ? "Your goals are locked. The other player still needs to lock theirs." : "Hold to lock your goals on touch, or click to lock on desktop."}</span>
+          <button type="button" className={"plannerStart " + (!isStarted ? "plannerLockButton" : "")}
+            onPointerDown={!isStarted && !myGoalsLocked ? beginLockHold : undefined}
+            onPointerUp={!isStarted && !myGoalsLocked ? endLockHold : undefined}
+            onPointerLeave={!isStarted && !myGoalsLocked ? endLockHold : undefined}
+            onPointerCancel={!isStarted && !myGoalsLocked ? endLockHold : undefined}
+            onClick={() => {
+              if (lockHoldTriggered.current) { lockHoldTriggered.current = false; return; }
+              void (isStarted ? unlockNextWeek() : lockMyGoals());
+            }}
+            disabled={loading || starting || unlocking || (!isStarted && (mySelectedCount === 0 || myGoalsLocked))}>
+            {isStarted ? unlocking ? "Unlocking…" : "Unlock to edit" : myGoalsLocked ? "Your goals are locked" : starting ? "Locking…" : "Lock my goals for next week"}
           </button>
         </footer>
       </div>
