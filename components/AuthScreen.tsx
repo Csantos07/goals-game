@@ -6,6 +6,10 @@ import { createClient } from "@/lib/supabase/client";
 
 type Mode = "signin" | "signup" | "forgot";
 
+function getAuthRedirectOrigin() {
+  return (process.env.NEXT_PUBLIC_APP_URL || window.location.origin).replace(/\/$/, "");
+}
+
 export default function AuthScreen() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("signin");
@@ -24,7 +28,7 @@ export default function AuthScreen() {
 
     if (mode === "forgot") {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`
+        redirectTo: `${getAuthRedirectOrigin()}/auth/callback?next=/reset-password`
       });
 
       setBusy(false);
@@ -43,7 +47,8 @@ export default function AuthScreen() {
         email: email.trim(),
         password,
         options: {
-          data: { display_name: displayName.trim() || email.split("@")[0] }
+          data: { display_name: displayName.trim() || email.split("@")[0] },
+          emailRedirectTo: `${getAuthRedirectOrigin()}/auth/callback`
         }
       });
 
