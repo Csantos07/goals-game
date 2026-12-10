@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type PlannerMember = { id: string; displayName: string };
@@ -68,10 +68,12 @@ export default function WeekPlanner({
   const targetWeekLabel = useMemo(() => weekLabel(targetWeekStart), [targetWeekStart]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [entries, setEntries] = useState<PlanEntry[]>([]);
-  const [idea, setIdea] = useState("");
-  const [showIdeaModal, setShowIdeaModal] = useState(false);
+  const [showGoalModal, setShowGoalModal] = useState(false);
+  const [goalTitle, setGoalTitle] = useState("");
+  const [goalPlayerId, setGoalPlayerId] = useState(initialPlayerId);
+  const [goalAssignedBy, setGoalAssignedBy] = useState(initialPlayerId);
+  const [goalType, setGoalType] = useState<"oneTime" | "daily">("oneTime");
   const [memberFilter, setMemberFilter] = useState(initialPlayerId);
-  const [draftForId, setDraftForId] = useState(initialPlayerId);
   const [lockedMemberIds, setLockedMemberIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -201,21 +203,37 @@ export default function WeekPlanner({
     if (lockHoldTimer.current) clearTimeout(lockHoldTimer.current);
   }, []);
 
-  async function addIdea(event: FormEvent<HTMLFormElement>) {
+  function openGoalModal(kind: "self" | "challenge" = "self") {
+    const playerId = memberFilter;
+    const otherMember = members.find(member => member.id !== playerId);
+    setGoalPlayerId(playerId);
+    setGoalAssignedBy(kind === "challenge" ? (currentUserId !== playerId ? currentUserId : otherMember?.id ?? playerId) : playerId);
+    setGoalTitle("");
+    setGoalType("oneTime");
+    setShowGoalModal(true);
+  }
+
+  async function addGoal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!plan || plan.status !== "planning" || !idea.trim() || saving) return;
+    if (!plan || plan.status !== "planning" || !goalTitle.trim() || saving) return;
     setSaving(true);
     setError("");
     const { error: insertError } = await supabase.from("weekly_plan_entries").insert({
       plan_id: plan.id,
-      title: idea.trim(),
-      entry_type: "idea",
-      created_by: currentUserId
+      title: goalTitle.trim(),
+      entry_type: "draft",
+      player_id: goalPlayerId,
+      assigned_by: goalAssignedBy,
+      goal_type: goalType,
+      points: goalType === "daily" ? 10 : 50,
+      is_selected: goalPlayerId === currentUserId && goalAssignedBy === goalPlayerId,
+      created_by: currentUserId,
+      drafted_by: currentUserId
     });
-    if (insertError) setError("Could not add that idea.");
+    if (insertError) setError("Could not add that goal.");
     else {
-      setIdea("");
-      setShowIdeaModal(false);
+      setGoalTitle("");
+      setShowGoalModal(false);
       await loadPlan();
     }
     setSaving(false);
@@ -230,18 +248,6 @@ export default function WeekPlanner({
       .eq("plan_id", plan.id);
     if (updateError) setError("Could not save that change.");
     else await loadPlan();
-  }
-
-  async function makeDraft(entry: PlanEntry) {
-    if (!members.some(member => member.id === draftForId) || lockedMemberIds.includes(draftForId)) return;
-    await updateEntry(entry.id, {
-      entry_type: "draft",
-      player_id: draftForId,
-      assigned_by: draftForId,
-      goal_type: "oneTime",
-      points: 50,
-      is_selected: draftForId === currentUserId
-    });
   }
 
   async function deleteEntry(id: string) {
@@ -321,13 +327,72 @@ export default function WeekPlanner({
     setUnlocking(false);
   }
 
-  const ideas = entries.filter(entry => entry.entry_type === "idea");
   const drafts = entries.filter(entry => entry.entry_type === "draft");
   const selectedCount = drafts.filter(entry => entry.is_selected).length;
   const mySelectedCount = drafts.filter(entry => entry.player_id === currentUserId && entry.is_selected).length;
-  const visibleDrafts = memberFilter === "both" ? drafts : drafts.filter(entry => entry.player_id === memberFilter);
+  const visibleDrafts = drafts.filter(entry => entry.player_id === memberFilter);
+  const myGoals = visibleDrafts.filter(entry => (entry.assigned_by ?? memberFilter) === memberFilter);
+  const challengeGoals = visibleDrafts.filter(entry => (entry.assigned_by ?? memberFilter) !== memberFilter);
   const isStarted = plan?.status === "started";
   const myGoalsLocked = lockedMemberIds.includes(currentUserId);
+  const possiblePoints = (entry: PlanEntry) => entry.goal_type === "daily" ? (entry.points ?? 10) * 7 : entry.points ?? 50;
+  const playerPoints = (playerId: string) => {
+    const playerDrafts = drafts.filter(entry => entry.player_id === playerId);
+    return {
+      selected: playerDrafts.filter(entry => entry.is_selected).reduce((sum, entry) => sum + possiblePoints(entry), 0),
+      possible: playerDrafts.reduce((sum, entry) => sum + possiblePoints(entry), 0)
+    };
+  };
+
+  function renderGoalSection(title: string, subtitle: string, goals: PlanEntry[], kind: "self" | "challenge") {
+    return (
+      <div className="goalSection">
+        <div className="goalSectionHead">
+          <div><h3>{title}</h3><p>{subtitle}</p></div>
+          <button className="miniAdd" type="button" aria-label={"Add goal to " + title} onClick={() => openGoalModal(kind)} disabled={isStarted || lockedMemberIds.includes(memberFilter)}>＋</button>
+        </div>
+        <div className="goals">
+          {goals.length === 0 ? (
+            <button className="emptyGoals" type="button" onClick={() => openGoalModal(kind)} disabled={isStarted || lockedMemberIds.includes(memberFilter)}>＋ Add a goal here</button>
+          ) : goals.map(entry => {
+            const playerId = entry.player_id ?? memberFilter;
+            const setBy = entry.assigned_by ?? playerId;
+            const ownerLocked = lockedMemberIds.includes(playerId);
+            const canSelect = playerId === currentUserId && !ownerLocked && !isStarted;
+            const assignerName = members.find(member => member.id === setBy)?.displayName ?? "Player";
+            return (
+              <article className="goalCard plannerGoalCard" key={entry.id}>
+                <div className="goalTop">
+                  <button type="button" className="check" aria-label={(entry.is_selected ? "Remove " : "Include ") + entry.title}
+                    aria-pressed={entry.is_selected} disabled={!canSelect}
+                    onClick={() => void updateEntry(entry.id, { is_selected: !entry.is_selected })}>
+                    {entry.is_selected ? "✓" : ""}
+                  </button>
+                  <div className="goalText">
+                    <input className="plannerGoalTitle" aria-label="Edit planned goal title" defaultValue={entry.title} maxLength={120}
+                      key={entry.id + entry.updated_at} disabled={isStarted || ownerLocked}
+                      onBlur={event => {
+                        const value = event.currentTarget.value.trim();
+                        if (value && value !== entry.title) void updateEntry(entry.id, { title: value });
+                      }} />
+                    <small>{entry.goal_type === "daily" ? "↻ Daily · 10/day" : "One-time · 50 pts"}{kind === "challenge" ? " · Challenge by " + assignerName : ""}</small>
+                  </div>
+                  <span className="pts">{entry.goal_type === "daily" ? "+" + possiblePoints(entry) : "+" + possiblePoints(entry)}</span>
+                  <div className="goalActions">
+                    <button type="button" aria-label={"Remove " + entry.title} title="Remove" disabled={isStarted || ownerLocked} onClick={() => void deleteEntry(entry.id)}>⌫</button>
+                  </div>
+                </div>
+                {kind === "challenge" && playerId === currentUserId && !entry.is_selected && !isStarted && (
+                  <button className="plannerAccept" type="button" onClick={() => void updateEntry(entry.id, { is_selected: true })}>Accept challenge</button>
+                )}
+                {ownerLocked && <p className="plannerSuggestionNote">{members.find(member => member.id === playerId)?.displayName ?? "Player"}&apos;s goals are locked.</p>}
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <section className="weeklyPlanner" role="dialog" aria-modal="true" aria-labelledby="planner-title">
@@ -336,13 +401,13 @@ export default function WeekPlanner({
 
         <header className="plannerHeader">
           <p className="eyebrow">NEXT WEEK · {targetWeekLabel.toUpperCase()}</p>
-          <h2 id="planner-title">Draft next week’s goals.</h2>
-          <p>Choose who you’re drafting for. Each player reviews and locks their own goals.</p>
+          <h2 id="planner-title">Plan next week’s game.</h2>
+          <p>Choose a player, add their goals, then each player locks their own list.</p>
         </header>
 
         {isStarted && (
           <div className="plannerNotice">
-            This iteration is ready for {targetWeekLabel}. The current game stays here until the new week begins. Your unconverted ideas will carry into the next planning round.
+            Next week is ready for {targetWeekLabel}. The current game stays here until the new week begins.
           </div>
         )}
 
@@ -350,176 +415,67 @@ export default function WeekPlanner({
           <p className="plannerLoading" role="status">Loading the shared plan…</p>
         ) : (
           <>
-            <section className="plannerSection" aria-labelledby="planner-ideas-title">
-              <div className="plannerSectionHead">
-                <div>
-                  <h3 id="planner-ideas-title">Backlog</h3>
-                  <p>Ideas stay here until you turn one into a goal for a player.</p>
-                </div>
-                <div className="plannerSectionActions">
-                  <span>{ideas.length}</span>
-                  <button className="add" type="button" onClick={() => setShowIdeaModal(true)} disabled={isStarted}>＋ Add idea</button>
-                </div>
-              </div>
-              <label className="plannerDraftTarget">
-                Make ideas into goals for
-                <select value={draftForId} disabled={isStarted}
-                  onChange={event => setDraftForId(event.target.value)}>
-                  {members.map(member => <option key={member.id} value={member.id}>{member.displayName}</option>)}
-                </select>
-              </label>
-              {ideas.length === 0 ? (
-                <p className="plannerEmpty">No ideas yet. Add one above to start brainstorming.</p>
-              ) : (
-                <ul className="plannerList">
-                  {ideas.map(entry => (
-                    <li className="plannerIdeaTile" key={entry.id}>
-                      <input
-                        aria-label="Edit brainstorm idea"
-                        defaultValue={entry.title}
-                        maxLength={120}
-                        key={entry.id + entry.updated_at}
-                        disabled={isStarted}
-                        onBlur={event => {
-                          const value = event.currentTarget.value.trim();
-                          if (value && value !== entry.title) void updateEntry(entry.id, { title: value });
-                        }}
-                      />
-                      <button type="button" className="plannerSecondary"
-                        onClick={() => void makeDraft(entry)} disabled={isStarted || lockedMemberIds.includes(draftForId)}>
-                        {draftForId === currentUserId ? "Make a goal" : "Suggest a goal"}
-                      </button>
-                      <button type="button" className="plannerRemove" aria-label={"Remove " + entry.title}
-                        onClick={() => void deleteEntry(entry.id)} disabled={isStarted}>×</button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
+            <section className={"scoreboard plannerScoreboard " + (members.length === 2 ? "duel" : "multiplayer")} aria-label="Next week player scores">
+              {members.map((member, index) => {
+                const points = playerPoints(member.id);
+                return (
+                  <Fragment key={member.id}>
+                    {members.length === 2 && index === 1 && <div className="versus"><b>VS</b><span>NEXT WEEK</span></div>}
+                    <button type="button" className={"score " + (member.id === memberFilter ? "active" : "")} aria-pressed={member.id === memberFilter}
+                      onClick={() => setMemberFilter(member.id)}>
+                      <span className="avatar">{member.displayName[0]?.toUpperCase() ?? "?"}</span>
+                      <span><small>{member.displayName}</small><strong>{points.selected}</strong><em>/ {points.possible} pts</em></span>
+                    </button>
+                  </Fragment>
+                );
+              })}
             </section>
 
-            <section className="plannerSection" aria-labelledby="planner-drafts-title">
-              <div className="plannerSectionHead">
+            <section className="card plannerGameCard">
+              <div className="sectionHead">
                 <div>
-                  <h3 id="planner-drafts-title">Next week’s goals</h3>
-                  <p>Your goals start selected. Suggestions for another player need their approval before they count.</p>
+                  <p className="eyebrow">{(members.find(member => member.id === memberFilter)?.displayName ?? "PLAYER").toUpperCase()}&apos;S WEEK</p>
+                  <h2>Make your moves.</h2>
                 </div>
-                <span>{selectedCount} selected</span>
+                <button className="add" type="button" onClick={() => openGoalModal("self")} disabled={isStarted || lockedMemberIds.includes(memberFilter)}>＋ Add goal</button>
               </div>
-              <div className="plannerMemberFilters" role="group" aria-label="Filter draft goals by player">
-                <button type="button" aria-pressed={memberFilter === "both"} onClick={() => { setMemberFilter("both"); setDraftForId(currentUserId); }}>Both</button>
-                {members.map(member => <button type="button" key={member.id} aria-pressed={memberFilter === member.id} onClick={() => { setMemberFilter(member.id); setDraftForId(member.id); }}>{member.displayName}</button>)}
-              </div>
-              {visibleDrafts.length === 0 ? (
-                <p className="plannerEmpty">Turn an idea into a goal to start building next week.</p>
-              ) : (
-                <ul className="plannerDraftList">
-                  {visibleDrafts.map(entry => {
-                    const playerId = entry.player_id ?? currentUserId;
-                    const setBy = entry.assigned_by ?? playerId;
-                    const otherMembers = members.filter(member => member.id !== playerId);
-                    const playerName = members.find(member => member.id === playerId)?.displayName ?? "Player";
-                    const creatorName = members.find(member => member.id === (entry.drafted_by ?? entry.created_by))?.displayName;
-                    const isSuggestion = (entry.drafted_by ?? entry.created_by) !== playerId;
-                    const ownerLocked = lockedMemberIds.includes(playerId);
-                    return (
-                      <li className="plannerDraft" key={entry.id}>
-                        {isSuggestion && <p className="plannerSuggestionNote">Suggested for {playerName}{creatorName ? ` by ${creatorName}` : ""}. {playerId === currentUserId ? "Include it to accept." : `${playerName} must include and lock it.`}</p>}
-                        {ownerLocked && <p className="plannerSuggestionNote">{playerName}&apos;s goals are locked.</p>}
-                        <div className="plannerDraftTop">
-                          <input
-                            aria-label="Edit draft goal title"
-                            defaultValue={entry.title}
-                            maxLength={120}
-                            key={entry.id + entry.updated_at}
-                            disabled={isStarted || ownerLocked}
-                            onBlur={event => {
-                              const value = event.currentTarget.value.trim();
-                              if (value && value !== entry.title) void updateEntry(entry.id, { title: value });
-                            }}
-                          />
-                          <label className="plannerSelected">
-                            <input type="checkbox" checked={entry.is_selected} disabled={isStarted || ownerLocked || playerId !== currentUserId}
-                              onChange={event => void updateEntry(entry.id, { is_selected: event.target.checked })} />
-                            <span>{playerId === currentUserId ? (isSuggestion ? "Accept" : "Include") : "Awaiting"}</span>
-                          </label>
-                          <button type="button" className="plannerRemove" aria-label={"Remove " + entry.title}
-                            onClick={() => void deleteEntry(entry.id)} disabled={isStarted || ownerLocked}>×</button>
-                        </div>
-                        <div className="plannerFields">
-                          <label>
-                            For
-                            <select value={playerId} disabled={isStarted || ownerLocked}
-                              onChange={event => {
-                                const nextPlayer = event.target.value;
-                                const nextAssigner = setBy === playerId
-                                  ? nextPlayer
-                                  : setBy === nextPlayer
-                                    ? (members.find(member => member.id !== nextPlayer)?.id ?? nextPlayer)
-                                    : setBy;
-                                void updateEntry(entry.id, { player_id: nextPlayer, assigned_by: nextAssigner, is_selected: false });
-                              }}>
-                              {members.map(member => <option key={member.id} value={member.id}>{member.displayName}</option>)}
-                            </select>
-                          </label>
-                          <label>
-                            Set by
-                            <select value={setBy} disabled={isStarted || ownerLocked}
-                              onChange={event => void updateEntry(entry.id, { assigned_by: event.target.value })}>
-                              <option value={playerId}>Self-selected</option>
-                              {otherMembers.map(member => (
-                                <option key={member.id} value={member.id}>Challenge by {member.displayName}</option>
-                              ))}
-                            </select>
-                          </label>
-                          <label>
-                            Type
-                            <select value={entry.goal_type ?? "oneTime"} disabled={isStarted || ownerLocked}
-                              onChange={event => {
-                                const type = event.target.value as "oneTime" | "daily";
-                                void updateEntry(entry.id, { goal_type: type, points: type === "daily" ? 10 : 50 });
-                              }}>
-                              <option value="oneTime">One-time</option>
-                              <option value="daily">Daily</option>
-                            </select>
-                          </label>
-                          <label>
-                            Points
-                            <input type="number" min="1" max="1000" defaultValue={entry.points ?? 50}
-                              key={entry.id + "-points-" + entry.updated_at}
-                              disabled={isStarted || ownerLocked}
-                              onBlur={event => {
-                                const value = Number(event.currentTarget.value);
-                                if (Number.isInteger(value) && value >= 1 && value <= 1000 && value !== entry.points) {
-                                  void updateEntry(entry.id, { points: value });
-                                } else if (!Number.isInteger(value) || value < 1 || value > 1000) {
-                                  event.currentTarget.value = String(entry.points ?? 50);
-                                }
-                              }} />
-                          </label>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+              <p className="plannerGoalsIntro">Your goals are selected automatically. Challenges need the player’s approval.</p>
+              {renderGoalSection("My Goals", "Goals this player chose for themselves", myGoals, "self")}
+              {renderGoalSection("Challenges", "Goals another player set for them", challengeGoals, "challenge")}
+              <p className="plannerSelectionSummary">{selectedCount} goals selected for next week</p>
             </section>
           </>
         )}
 
-        {showIdeaModal && !isStarted && (
-          <div className="modalBack" onClick={() => setShowIdeaModal(false)}>
-            <form className="modal plannerIdeaModal" onClick={event => event.stopPropagation()} onSubmit={event => void addIdea(event)}>
+        {showGoalModal && !isStarted && (
+          <div className="modalBack" onClick={() => setShowGoalModal(false)}>
+            <form className="modal plannerIdeaModal" onClick={event => event.stopPropagation()} onSubmit={event => void addGoal(event)}>
               <p className="eyebrow">NEXT WEEK · {targetWeekLabel.toUpperCase()}</p>
-              <h2>Add something to brainstorm.</h2>
+              <h2>Add a goal for {members.find(member => member.id === goalPlayerId)?.displayName ?? "this player"}.</h2>
               <label>
-                Idea
-                <input autoFocus value={idea} onChange={event => setIdea(event.target.value)}
-                  placeholder="e.g. prep meals for the week" maxLength={120} disabled={saving} />
+                Goal
+                <input autoFocus value={goalTitle} onChange={event => setGoalTitle(event.target.value)}
+                  placeholder="e.g. Read before bed" maxLength={120} disabled={saving} />
               </label>
+              {members.length > 1 && (
+                <label>
+                  Who set it?
+                  <select value={goalAssignedBy} onChange={event => setGoalAssignedBy(event.target.value)} disabled={saving}>
+                    <option value={goalPlayerId}>Self-selected</option>
+                    {members.filter(member => member.id !== goalPlayerId).map(member => (
+                      <option key={member.id} value={member.id}>Challenge by {member.displayName}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <p className="choiceLabel">How does it score?</p>
+              <div className="seg">
+                <button type="button" className={goalType === "oneTime" ? "selected" : ""} onClick={() => setGoalType("oneTime")}>One-time · 50 pts</button>
+                <button type="button" className={goalType === "daily" ? "selected" : ""} onClick={() => setGoalType("daily")}>Daily · 10/day</button>
+              </div>
               <div className="plannerIdeaModalActions">
-                <button className="add" type="button" onClick={() => { setShowIdeaModal(false); setIdea(""); }}>Cancel</button>
-                <button className="primary" type="submit" disabled={saving || !idea.trim()}>{saving ? "Adding…" : "Add idea"}</button>
+                <button className="add" type="button" onClick={() => setShowGoalModal(false)}>Cancel</button>
+                <button className="primary" type="submit" disabled={saving || !goalTitle.trim()}>{saving ? "Adding…" : "Add goal"}</button>
               </div>
             </form>
           </div>
