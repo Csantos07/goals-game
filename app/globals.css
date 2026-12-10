@@ -601,6 +601,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 
 .plannerLaunch{display:block;width:100%;margin:14px 0 18px;padding:16px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-contrast);font:inherit;font-size:15px;font-weight:900;cursor:pointer;transition:transform .18s,filter .18s}
 .plannerLaunch:hover{transform:translateY(-1px);filter:brightness(1.04)}
+.shell.plannerOpen> :not(.weeklyPlanner){display:none}
 .weeklyPlanner{position:fixed;inset:0;z-index:60;overflow-y:auto;overscroll-behavior:contain;background:rgba(7,9,14,.14);backdrop-filter:blur(1px);color:var(--text);padding:max(18px,env(safe-area-inset-top)) 18px max(30px,env(safe-area-inset-bottom))}
 .weeklyPlannerInner{width:min(720px,100%);margin:0 auto}
 .plannerBack{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;font:inherit;font-weight:800;padding:10px 13px;cursor:pointer}
