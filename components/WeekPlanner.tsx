@@ -69,6 +69,7 @@ export default function WeekPlanner({
   const [plan, setPlan] = useState<Plan | null>(null);
   const [entries, setEntries] = useState<PlanEntry[]>([]);
   const [idea, setIdea] = useState("");
+  const [showIdeaModal, setShowIdeaModal] = useState(false);
   const [memberFilter, setMemberFilter] = useState(initialPlayerId);
   const [draftForId, setDraftForId] = useState(initialPlayerId);
   const [lockedMemberIds, setLockedMemberIds] = useState<string[]>([]);
@@ -214,6 +215,7 @@ export default function WeekPlanner({
     if (insertError) setError("Could not add that idea.");
     else {
       setIdea("");
+      setShowIdeaModal(false);
       await loadPlan();
     }
     setSaving(false);
@@ -354,7 +356,10 @@ export default function WeekPlanner({
                   <h3 id="planner-ideas-title">Backlog</h3>
                   <p>Ideas stay here until you turn one into a goal for a player.</p>
                 </div>
-                <span>{ideas.length}</span>
+                <div className="plannerSectionActions">
+                  <span>{ideas.length}</span>
+                  <button className="add" type="button" onClick={() => setShowIdeaModal(true)} disabled={isStarted}>＋ Add idea</button>
+                </div>
               </div>
               <label className="plannerDraftTarget">
                 Make ideas into goals for
@@ -368,7 +373,7 @@ export default function WeekPlanner({
               ) : (
                 <ul className="plannerList">
                   {ideas.map(entry => (
-                    <li className="plannerIdea" key={entry.id}>
+                    <li className="plannerIdeaTile" key={entry.id}>
                       <input
                         aria-label="Edit brainstorm idea"
                         defaultValue={entry.title}
@@ -390,15 +395,7 @@ export default function WeekPlanner({
                   ))}
                 </ul>
               )}
-              <form className="plannerIdeaForm" onSubmit={event => void addIdea(event)}>
-                <div>
-                  <input id="planner-new-idea" value={idea} onChange={event => setIdea(event.target.value)}
-                    placeholder="Add an idea to the backlog…" maxLength={120} disabled={loading || isStarted || saving} />
-                  <button type="submit" disabled={loading || isStarted || saving || !idea.trim()}>
-                    {saving ? "Adding…" : "Add idea"}
-                  </button>
-                </div>
-              </form>
+
             </section>
 
             <section className="plannerSection" aria-labelledby="planner-drafts-title">
@@ -508,6 +505,24 @@ export default function WeekPlanner({
               )}
             </section>
           </>
+        )}
+
+        {showIdeaModal && !isStarted && (
+          <div className="modalBack" onClick={() => setShowIdeaModal(false)}>
+            <form className="modal plannerIdeaModal" onClick={event => event.stopPropagation()} onSubmit={event => void addIdea(event)}>
+              <p className="eyebrow">NEXT WEEK · {targetWeekLabel.toUpperCase()}</p>
+              <h2>Add something to brainstorm.</h2>
+              <label>
+                Idea
+                <input autoFocus value={idea} onChange={event => setIdea(event.target.value)}
+                  placeholder="e.g. prep meals for the week" maxLength={120} disabled={saving} />
+              </label>
+              <div className="plannerIdeaModalActions">
+                <button className="add" type="button" onClick={() => { setShowIdeaModal(false); setIdea(""); }}>Cancel</button>
+                <button className="primary" type="submit" disabled={saving || !idea.trim()}>{saving ? "Adding…" : "Add idea"}</button>
+              </div>
+            </form>
+          </div>
         )}
 
         {error && <p className="plannerError" role="alert">{error}</p>}

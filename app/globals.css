@@ -601,13 +601,20 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 
 .plannerLaunch{display:block;width:100%;margin:14px 0 18px;padding:16px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-contrast);font:inherit;font-size:15px;font-weight:900;cursor:pointer;transition:transform .18s,filter .18s}
 .plannerLaunch:hover{transform:translateY(-1px);filter:brightness(1.04)}
-.weeklyPlanner{position:fixed;inset:0;z-index:60;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--text);padding:max(18px,env(safe-area-inset-top)) 18px max(30px,env(safe-area-inset-bottom))}
+.weeklyPlanner{position:fixed;inset:0;z-index:60;overflow-y:auto;overscroll-behavior:contain;background:rgba(7,9,14,.14);backdrop-filter:blur(1px);color:var(--text);padding:max(18px,env(safe-area-inset-top)) 18px max(30px,env(safe-area-inset-bottom))}
 .weeklyPlannerInner{width:min(720px,100%);margin:0 auto}
 .plannerBack{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;font:inherit;font-weight:800;padding:10px 13px;cursor:pointer}
 .plannerHeader{padding:18px 0 8px}
 .plannerHeader h2{font-size:clamp(30px,7vw,46px);line-height:1.03;letter-spacing:-.045em;margin:8px 0 10px}
 .plannerHeader>p:last-child{color:var(--muted);line-height:1.5;margin:0 0 18px}
 .plannerNotice{padding:13px 15px;margin:14px 0;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--accent) 10%,var(--card));color:var(--text);line-height:1.45}
+.plannerIdeaModalActions{display:flex;gap:10px;margin-top:18px}
+.plannerIdeaModalActions>*{flex:1}
+.plannerIdeaModalActions .primary{margin-top:0}
+.plannerIdeaModalActions .add{padding:16px}
+.plannerIdeaTile{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:18px;background:var(--card2)}
+.plannerIdeaTile>input{flex:1;min-width:0;border:0!important;border-bottom:1px solid transparent!important;border-radius:0!important;background:transparent!important;color:var(--text);font:inherit;font-weight:800;padding:8px 2px}
+.plannerIdeaTile>input:focus{border-bottom-color:var(--accent)!important;outline:none}
 .plannerIdeaForm{margin:14px 0 0;padding:0;border:0;background:transparent}
 .plannerIdeaForm>label{display:block;margin-bottom:9px;font-size:13px;font-weight:800}
 .plannerIdeaForm>div{display:flex;gap:9px}
@@ -617,6 +624,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .plannerIdeaForm button{padding:0 15px}
 .plannerIdeaForm button:disabled,.plannerSecondary:disabled,.plannerStart:disabled{opacity:.45;cursor:not-allowed}
 .plannerSection{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:24px;background:var(--card)}
+.appFrame.hasBackground .weeklyPlanner .plannerSection{background:color-mix(in srgb,var(--card) 18%,transparent);border-color:color-mix(in srgb,var(--text) 18%,transparent);backdrop-filter:blur(18px)}
+.appFrame.hasBackground .weeklyPlanner .plannerIdeaTile,.appFrame.hasBackground .weeklyPlanner .plannerDraft{background:color-mix(in srgb,var(--card) 20%,transparent);border-color:color-mix(in srgb,var(--text) 18%,transparent);backdrop-filter:blur(14px)}
+.appFrame.hasBackground .weeklyPlanner .plannerDraftTarget,.appFrame.hasBackground .weeklyPlanner .plannerNotice{background:color-mix(in srgb,var(--card) 24%,transparent);border-color:color-mix(in srgb,var(--text) 18%,transparent);backdrop-filter:blur(14px)}
 .plannerSectionHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
 .plannerSectionHead h3{font-size:20px;margin:0 0 4px}
 .plannerSectionHead p{color:var(--muted);font-size:13px;line-height:1.4;margin:0}
