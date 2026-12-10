@@ -628,6 +628,15 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .appFrame.hasBackground .weeklyPlanner .plannerSection{background:color-mix(in srgb,var(--card) 18%,transparent);border-color:color-mix(in srgb,var(--text) 18%,transparent);backdrop-filter:blur(18px)}
 .appFrame.hasBackground .weeklyPlanner .plannerIdeaTile,.appFrame.hasBackground .weeklyPlanner .plannerDraft{background:color-mix(in srgb,var(--card) 20%,transparent);border-color:color-mix(in srgb,var(--text) 18%,transparent);backdrop-filter:blur(14px)}
 .appFrame.hasBackground .weeklyPlanner .plannerDraftTarget,.appFrame.hasBackground .weeklyPlanner .plannerNotice{background:color-mix(in srgb,var(--card) 24%,transparent);border-color:color-mix(in srgb,var(--text) 18%,transparent);backdrop-filter:blur(14px)}
+.plannerScoreboard{margin-top:8px}
+.plannerGoalsIntro{margin:9px 0 0;color:var(--muted);font-size:12px;line-height:1.45}
+.plannerSelectionSummary{margin:18px 0 0;color:var(--muted);font-size:12px;text-align:right}
+.plannerGoalTitle{width:100%;min-width:0;padding:0;border:0;background:transparent;color:var(--text);font:inherit;font-weight:800}
+.plannerGoalTitle:focus{outline:none}
+.plannerGoalTitle:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+.plannerGoalTitle:disabled{opacity:1}
+.plannerAccept{margin:10px 0 0 40px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--text);font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.modal select{display:block;width:100%;margin-top:7px;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--input);color:var(--text);font:inherit;font-size:16px}
 .plannerSectionHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
 .plannerSectionHead h3{font-size:20px;margin:0 0 4px}
 .plannerSectionHead p{color:var(--muted);font-size:13px;line-height:1.4;margin:0}
