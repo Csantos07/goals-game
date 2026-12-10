@@ -1401,7 +1401,7 @@ export default function GameBoard({
         />
       )}
 
-      <main className="shell">
+      <main className={"shell" + (showWeekPlanner ? " plannerOpen" : "")}>
         <button
           className={"menuButton menuOverlay " + (menuButtonVisible ? "visible" : "hidden") + " " + (showMenu ? "open" : "")}
           onClick={() => setShowMenu(value => !value)}
