@@ -1411,6 +1411,7 @@ export default function GameBoard({
           <span>{showMenu ? "×" : "☰"}</span>
         </button>
 
+        <div className={"gameWorkflow" + (showWeekPlanner ? " isTucked" : "")} aria-hidden={showWeekPlanner}>
         <header className="top">
           <div>
             <p className="eyebrow">GOALS GAME</p>
@@ -1850,6 +1851,7 @@ export default function GameBoard({
         <button className="plannerLaunch" onClick={() => setShowWeekPlanner(true)}>
           🗓️ Plan next week
         </button>
+        </div>
 
         {showWeekPlanner && (
           <WeekPlanner

@@ -69,9 +69,9 @@ export default function WeekPlanner({
   const [plan, setPlan] = useState<Plan | null>(null);
   const [entries, setEntries] = useState<PlanEntry[]>([]);
   const [idea, setIdea] = useState("");
-  const [showIdeaModal, setShowIdeaModal] = useState(false);
   const [memberFilter, setMemberFilter] = useState(initialPlayerId);
   const [draftForId, setDraftForId] = useState(initialPlayerId);
+  const [expandedDraftIds, setExpandedDraftIds] = useState<string[]>([]);
   const [lockedMemberIds, setLockedMemberIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -163,15 +163,7 @@ export default function WeekPlanner({
       }
       setEntries(planEntries);
     } catch (loadError) {
-      console.error("Week planner failed to load:", loadError);
-      const details = loadError instanceof Error
-        ? loadError.message
-        : loadError && typeof loadError === "object" && "message" in loadError
-          ? String(loadError.message)
-          : "";
-      setError(details
-        ? `Could not load the weekly plan: ${details}`
-        : "Could not load the weekly plan. Please try again.");
+      setError(loadError instanceof Error ? loadError.message : "Could not load the weekly plan.");
     } finally {
       setLoading(false);
     }
@@ -223,7 +215,6 @@ export default function WeekPlanner({
     if (insertError) setError("Could not add that idea.");
     else {
       setIdea("");
-      setShowIdeaModal(false);
       await loadPlan();
     }
     setSaving(false);
@@ -344,8 +335,8 @@ export default function WeekPlanner({
 
         <header className="plannerHeader">
           <p className="eyebrow">NEXT WEEK · {targetWeekLabel.toUpperCase()}</p>
-          <h2 id="planner-title">Draft next week’s goals.</h2>
-          <p>Choose who you’re drafting for. Each player reviews and locks their own goals.</p>
+          <h2 id="planner-title">Set up the week.</h2>
+          <p>Keep goals going, adjust what changes, and save ideas for later.</p>
         </header>
 
         {isStarted && (
@@ -358,59 +349,11 @@ export default function WeekPlanner({
           <p className="plannerLoading" role="status">Loading the shared plan…</p>
         ) : (
           <>
-            <section className="plannerSection" aria-labelledby="planner-ideas-title">
-              <div className="plannerSectionHead">
-                <div>
-                  <h3 id="planner-ideas-title">Backlog</h3>
-                  <p>Ideas stay here until you turn one into a goal for a player.</p>
-                </div>
-                <div className="plannerSectionActions">
-                  <span>{ideas.length}</span>
-                  <button className="add" type="button" onClick={() => setShowIdeaModal(true)} disabled={isStarted}>＋ Add idea</button>
-                </div>
-              </div>
-              <label className="plannerDraftTarget">
-                Make ideas into goals for
-                <select value={draftForId} disabled={isStarted}
-                  onChange={event => setDraftForId(event.target.value)}>
-                  {members.map(member => <option key={member.id} value={member.id}>{member.displayName}</option>)}
-                </select>
-              </label>
-              {ideas.length === 0 ? (
-                <p className="plannerEmpty">No ideas yet. Add one above to start brainstorming.</p>
-              ) : (
-                <ul className="plannerList">
-                  {ideas.map(entry => (
-                    <li className="plannerIdeaTile" key={entry.id}>
-                      <input
-                        aria-label="Edit brainstorm idea"
-                        defaultValue={entry.title}
-                        maxLength={120}
-                        key={entry.id + entry.updated_at}
-                        disabled={isStarted}
-                        onBlur={event => {
-                          const value = event.currentTarget.value.trim();
-                          if (value && value !== entry.title) void updateEntry(entry.id, { title: value });
-                        }}
-                      />
-                      <button type="button" className="plannerSecondary"
-                        onClick={() => void makeDraft(entry)} disabled={isStarted || lockedMemberIds.includes(draftForId)}>
-                        {draftForId === currentUserId ? "Make a goal" : "Suggest a goal"}
-                      </button>
-                      <button type="button" className="plannerRemove" aria-label={"Remove " + entry.title}
-                        onClick={() => void deleteEntry(entry.id)} disabled={isStarted}>×</button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-            </section>
-
-            <section className="plannerSection" aria-labelledby="planner-drafts-title">
+            <section className="plannerSection plannerGoalsSection" aria-labelledby="planner-drafts-title">
               <div className="plannerSectionHead">
                 <div>
                   <h3 id="planner-drafts-title">Next week’s goals</h3>
-                  <p>Your goals start selected. Suggestions for another player need their approval before they count.</p>
+                  <p>This week’s goals start selected. Edit or remove anything that should change.</p>
                 </div>
                 <span>{selectedCount} selected</span>
               </div>
@@ -430,31 +373,50 @@ export default function WeekPlanner({
                     const creatorName = members.find(member => member.id === (entry.drafted_by ?? entry.created_by))?.displayName;
                     const isSuggestion = (entry.drafted_by ?? entry.created_by) !== playerId;
                     const ownerLocked = lockedMemberIds.includes(playerId);
+                    const isExpanded = expandedDraftIds.includes(entry.id);
+                    const goalDetails = entry.goal_type === "daily"
+                      ? `Daily · ${entry.points ?? 10} pts/day · ${playerName}`
+                      : `One-time · ${entry.points ?? 50} pts · ${playerName}`;
                     return (
-                      <li className="plannerDraft" key={entry.id}>
+                      <li className={"plannerDraft " + (entry.is_selected ? "isSelected" : "")} key={entry.id}>
                         {isSuggestion && <p className="plannerSuggestionNote">Suggested for {playerName}{creatorName ? ` by ${creatorName}` : ""}. {playerId === currentUserId ? "Include it to accept." : `${playerName} must include and lock it.`}</p>}
                         {ownerLocked && <p className="plannerSuggestionNote">{playerName}&apos;s goals are locked.</p>}
-                        <div className="plannerDraftTop">
-                          <input
-                            aria-label="Edit draft goal title"
-                            defaultValue={entry.title}
-                            maxLength={120}
-                            key={entry.id + entry.updated_at}
-                            disabled={isStarted || ownerLocked}
-                            onBlur={event => {
-                              const value = event.currentTarget.value.trim();
-                              if (value && value !== entry.title) void updateEntry(entry.id, { title: value });
-                            }}
-                          />
+                        <div className="plannerDraftSummary">
+                          <span className="plannerGoalMarker" aria-hidden="true" />
+                          <div className="plannerDraftSummaryText">
+                            <strong>{entry.title}</strong>
+                            <span>{goalDetails}</span>
+                          </div>
                           <label className="plannerSelected">
                             <input type="checkbox" checked={entry.is_selected} disabled={isStarted || ownerLocked || playerId !== currentUserId}
                               onChange={event => void updateEntry(entry.id, { is_selected: event.target.checked })} />
                             <span>{playerId === currentUserId ? (isSuggestion ? "Accept" : "Include") : "Awaiting"}</span>
                           </label>
+                          <button type="button" className="plannerEdit" aria-expanded={isExpanded}
+                            aria-label={(isExpanded ? "Finish editing " : "Edit ") + entry.title}
+                            onClick={() => setExpandedDraftIds(ids => isExpanded ? ids.filter(id => id !== entry.id) : [...ids, entry.id])}
+                            disabled={isStarted || ownerLocked}>
+                            {isExpanded ? "Done" : "Edit"}
+                          </button>
                           <button type="button" className="plannerRemove" aria-label={"Remove " + entry.title}
                             onClick={() => void deleteEntry(entry.id)} disabled={isStarted || ownerLocked}>×</button>
                         </div>
-                        <div className="plannerFields">
+                        {isExpanded && <>
+                          <label className="plannerTitleEditor">
+                            Goal title
+                            <input
+                              aria-label="Edit draft goal title"
+                              defaultValue={entry.title}
+                              maxLength={120}
+                              key={entry.id + entry.updated_at}
+                              disabled={isStarted || ownerLocked}
+                              onBlur={event => {
+                                const value = event.currentTarget.value.trim();
+                                if (value && value !== entry.title) void updateEntry(entry.id, { title: value });
+                              }}
+                            />
+                          </label>
+                          <div className="plannerFields">
                           <label>
                             For
                             <select value={playerId} disabled={isStarted || ownerLocked}
@@ -505,32 +467,63 @@ export default function WeekPlanner({
                                 }
                               }} />
                           </label>
-                        </div>
+                          </div>
+                        </>}
                       </li>
                     );
                   })}
                 </ul>
               )}
             </section>
-          </>
-        )}
 
-        {showIdeaModal && !isStarted && (
-          <div className="modalBack" onClick={() => setShowIdeaModal(false)}>
-            <form className="modal plannerIdeaModal" onClick={event => event.stopPropagation()} onSubmit={event => void addIdea(event)}>
-              <p className="eyebrow">NEXT WEEK · {targetWeekLabel.toUpperCase()}</p>
-              <h2>Add something to brainstorm.</h2>
-              <label>
-                Idea
-                <input autoFocus value={idea} onChange={event => setIdea(event.target.value)}
-                  placeholder="e.g. prep meals for the week" maxLength={120} disabled={saving} />
-              </label>
-              <div className="plannerIdeaModalActions">
-                <button className="add" type="button" onClick={() => { setShowIdeaModal(false); setIdea(""); }}>Cancel</button>
-                <button className="primary" type="submit" disabled={saving || !idea.trim()}>{saving ? "Adding…" : "Add idea"}</button>
+            <section className="plannerSection plannerBacklogSection" aria-labelledby="planner-ideas-title">
+              <div className="plannerSectionHead">
+                <div>
+                  <h3 id="planner-ideas-title">Backlog</h3>
+                  <p>Ideas stay here until you turn one into a goal.</p>
+                </div>
+                <span>{ideas.length} {ideas.length === 1 ? "idea" : "ideas"}</span>
               </div>
-            </form>
-          </div>
+              {ideas.length === 0 ? (
+                <p className="plannerEmpty">No ideas yet. Add one to save it for later.</p>
+              ) : (
+                <ul className="plannerList">
+                  {ideas.map(entry => (
+                    <li className="plannerIdea" key={entry.id}>
+                      <input
+                        aria-label="Edit brainstorm idea"
+                        defaultValue={entry.title}
+                        maxLength={120}
+                        key={entry.id + entry.updated_at}
+                        disabled={isStarted}
+                        onBlur={event => {
+                          const value = event.currentTarget.value.trim();
+                          if (value && value !== entry.title) void updateEntry(entry.id, { title: value });
+                        }}
+                      />
+                      <div className="plannerIdeaActions">
+                        <button type="button" className="plannerSecondary"
+                          onClick={() => void makeDraft(entry)} disabled={isStarted || lockedMemberIds.includes(draftForId)}>
+                          {draftForId === currentUserId ? "Make a goal" : "Suggest a goal"}
+                        </button>
+                        <button type="button" className="plannerRemove" aria-label={"Remove " + entry.title}
+                          onClick={() => void deleteEntry(entry.id)} disabled={isStarted}>×</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form className="plannerIdeaForm" onSubmit={event => void addIdea(event)}>
+                <div>
+                  <input id="planner-new-idea" value={idea} onChange={event => setIdea(event.target.value)}
+                    placeholder="Add an idea…" maxLength={120} disabled={loading || isStarted || saving} />
+                  <button type="submit" disabled={loading || isStarted || saving || !idea.trim()}>
+                    {saving ? "Adding…" : "+ Add"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </>
         )}
 
         {error && <p className="plannerError" role="alert">{error}</p>}

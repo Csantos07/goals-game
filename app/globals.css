@@ -601,61 +601,69 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 
 .plannerLaunch{display:block;width:100%;margin:14px 0 18px;padding:16px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-contrast);font:inherit;font-size:15px;font-weight:900;cursor:pointer;transition:transform .18s,filter .18s}
 .plannerLaunch:hover{transform:translateY(-1px);filter:brightness(1.04)}
-.weeklyPlanner{position:fixed;inset:0;z-index:60;overflow-y:auto;overscroll-behavior:contain;background:rgba(7,9,14,.14);backdrop-filter:blur(1px);color:var(--text);padding:max(18px,env(safe-area-inset-top)) 18px max(30px,env(safe-area-inset-bottom))}
-.weeklyPlannerInner{width:min(720px,100%);margin:0 auto}
-.plannerBack{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;font:inherit;font-weight:800;padding:10px 13px;cursor:pointer}
-.plannerHeader{padding:18px 0 8px}
-.plannerHeader h2{font-size:clamp(30px,7vw,46px);line-height:1.03;letter-spacing:-.045em;margin:8px 0 10px}
-.plannerHeader>p:last-child{color:var(--muted);line-height:1.5;margin:0 0 18px}
-.plannerNotice{padding:13px 15px;margin:14px 0;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--accent) 10%,var(--card));color:var(--text);line-height:1.45}
-.plannerIdeaModalActions{display:flex;gap:10px;margin-top:18px}
-.plannerIdeaModalActions>*{flex:1}
-.plannerIdeaModalActions .primary{margin-top:0}
-.plannerIdeaModalActions .add{padding:16px}
-.plannerIdeaTile{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:18px;background:var(--card2)}
-.plannerIdeaTile>input{flex:1;min-width:0;border:0!important;border-bottom:1px solid transparent!important;border-radius:0!important;background:transparent!important;color:var(--text);font:inherit;font-weight:800;padding:8px 2px}
-.plannerIdeaTile>input:focus{border-bottom-color:var(--accent)!important;outline:none}
+.gameWorkflow{transform-origin:50% 8%;transition:opacity .28s ease,transform .4s cubic-bezier(.22,1,.36,1),filter .28s ease,visibility 0s}
+.gameWorkflow.isTucked{opacity:0;transform:translateY(-18px) scale(.96);filter:blur(8px);visibility:hidden;pointer-events:none;transition:opacity .28s ease,transform .4s cubic-bezier(.22,1,.36,1),filter .28s ease,visibility 0s linear .4s}
+.weeklyPlanner{position:fixed;inset:0;z-index:60;overflow-y:auto;overscroll-behavior:contain;background:rgba(8,10,15,.34);color:#fff;padding:max(20px,env(safe-area-inset-top)) 18px max(130px,calc(env(safe-area-inset-bottom) + 116px));backdrop-filter:blur(1px);-webkit-backdrop-filter:blur(1px);animation:plannerFocusIn .4s ease both}
+.weeklyPlannerInner{width:min(720px,100%);margin:0 auto;animation:plannerContentIn .48s cubic-bezier(.22,1,.36,1) both}
+@keyframes plannerFocusIn{from{opacity:0}to{opacity:1}}
+@keyframes plannerContentIn{from{opacity:0;transform:translateY(14px) scale(.992)}to{opacity:1;transform:translateY(0) scale(1)}}
+.plannerBack{border:1px solid rgba(255,255,255,.18);background:rgba(18,21,29,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#fff;border-radius:15px;font:inherit;font-weight:800;padding:11px 14px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.plannerHeader{padding:22px 0 12px}
+.plannerHeader .eyebrow{color:var(--accent)}
+.plannerHeader h2{font-size:clamp(32px,8vw,48px);line-height:1.02;letter-spacing:-.05em;margin:8px 0 10px;text-shadow:0 2px 22px rgba(0,0,0,.25)}
+.plannerHeader>p:last-child{max-width:640px;color:rgba(255,255,255,.78);line-height:1.5;margin:0 0 18px;text-shadow:0 1px 12px rgba(0,0,0,.28)}
+.plannerNotice{padding:13px 15px;margin:14px 0;border:1px solid color-mix(in srgb,var(--accent) 45%,rgba(255,255,255,.18));border-radius:16px;background:rgba(15,18,25,.74);backdrop-filter:blur(18px);color:#fff;line-height:1.45}
 .plannerIdeaForm{margin:14px 0 0;padding:0;border:0;background:transparent}
 .plannerIdeaForm>label{display:block;margin-bottom:9px;font-size:13px;font-weight:800}
-.plannerIdeaForm>div{display:flex;gap:9px}
-.plannerIdeaForm input,.plannerDraft input:not([type=checkbox]),.plannerDraft select,.plannerFields input,.plannerFields select{min-width:0;width:100%;border:1px solid var(--line);border-radius:12px;background:var(--input);color:var(--text);font:inherit}
-.plannerIdeaForm input{padding:12px 13px;flex:1}
-.plannerIdeaForm button,.plannerSecondary,.plannerStart{border:0;border-radius:12px;background:var(--accent);color:var(--accent-contrast);font:inherit;font-weight:800;cursor:pointer}
-.plannerIdeaForm button{padding:0 15px}
-.plannerIdeaForm button:disabled,.plannerSecondary:disabled,.plannerStart:disabled{opacity:.45;cursor:not-allowed}
-.plannerSection{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:24px;background:var(--card)}
-.appFrame.hasBackground .weeklyPlanner .plannerSection{background:color-mix(in srgb,var(--card) 18%,transparent);border-color:color-mix(in srgb,var(--text) 18%,transparent);backdrop-filter:blur(18px)}
-.appFrame.hasBackground .weeklyPlanner .plannerIdeaTile,.appFrame.hasBackground .weeklyPlanner .plannerDraft{background:color-mix(in srgb,var(--card) 20%,transparent);border-color:color-mix(in srgb,var(--text) 18%,transparent);backdrop-filter:blur(14px)}
-.appFrame.hasBackground .weeklyPlanner .plannerDraftTarget,.appFrame.hasBackground .weeklyPlanner .plannerNotice{background:color-mix(in srgb,var(--card) 24%,transparent);border-color:color-mix(in srgb,var(--text) 18%,transparent);backdrop-filter:blur(14px)}
-.plannerSectionHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
-.plannerSectionHead h3{font-size:20px;margin:0 0 4px}
-.plannerSectionHead p{color:var(--muted);font-size:13px;line-height:1.4;margin:0}
-.plannerSectionHead>span{flex:none;padding:6px 9px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:11px;font-weight:800}
-.plannerDraftTarget{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;margin:0 0 12px;padding:11px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card2);color:var(--muted);font-size:12px;font-weight:800}
-.plannerDraftTarget select{max-width:190px;border:1px solid var(--line);border-radius:10px;background:var(--input);color:var(--text);font:inherit;padding:9px 11px}
-.plannerEmpty,.plannerLoading{padding:15px;border:1px dashed var(--line);border-radius:14px;color:var(--muted);font-size:13px;line-height:1.45}
-.plannerList,.plannerDraftList{list-style:none;padding:0;margin:0;display:grid;gap:9px}
-.plannerIdea{display:flex;align-items:center;gap:8px;padding:9px;border:1px solid var(--line);border-radius:14px;background:var(--card2)}
-.plannerIdea>input,.plannerDraftTop>input{padding:10px 11px}
-.plannerSecondary{flex:none;padding:10px 12px;font-size:12px}
-.plannerRemove{width:34px;height:34px;flex:none;border:0;border-radius:10px;background:var(--soft);color:var(--muted);font-size:22px;line-height:1;cursor:pointer}
+.plannerIdeaForm>div{display:grid;gap:9px}
+.plannerIdeaForm input,.plannerDraft input:not([type=checkbox]),.plannerDraft select,.plannerFields input,.plannerFields select{min-width:0;width:100%;border:1px solid rgba(255,255,255,.15);border-radius:13px;background:rgba(9,12,18,.78);color:#fff;font:inherit}
+.plannerIdeaForm input{padding:13px 14px;flex:1}
+.plannerIdeaForm input::placeholder,.plannerIdea input::placeholder{color:rgba(255,255,255,.56)}
+.plannerIdeaForm button,.plannerSecondary,.plannerStart{border:0;border-radius:15px;background:var(--accent);color:var(--accent-contrast);font:inherit;font-weight:850;cursor:pointer}
+.plannerIdeaForm button{padding:13px 15px}
+.plannerIdeaForm button:disabled,.plannerSecondary:disabled,.plannerStart:disabled{opacity:.48;cursor:not-allowed}
+.plannerSection{margin:14px 0;padding:18px;border:1px solid rgba(255,255,255,.19);border-radius:26px;background:rgba(17,20,28,.68);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 14px 38px rgba(0,0,0,.12)}
+.plannerBacklogSection{background:rgba(17,20,28,.52)}
+.plannerSectionHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:13px}
+.plannerSectionHead h3{font-size:clamp(20px,5vw,24px);letter-spacing:-.035em;margin:0 0 5px}
+.plannerSectionHead p{color:rgba(255,255,255,.7);font-size:14px;line-height:1.45;margin:0}
+.plannerSectionHead>span{flex:none;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.82);font-size:11px;font-weight:850}
+.plannerEmpty,.plannerLoading{padding:15px;border:1px dashed rgba(255,255,255,.2);border-radius:16px;background:rgba(9,12,18,.28);color:rgba(255,255,255,.68);font-size:13px;line-height:1.45}
+.plannerMemberFilters{display:flex;gap:7px;overflow-x:auto;padding:0 0 12px;scrollbar-width:none}
+.plannerMemberFilters::-webkit-scrollbar{display:none}
+.plannerMemberFilters button{flex:none;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:8px 13px;background:rgba(12,15,21,.46);color:rgba(255,255,255,.77);font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.plannerMemberFilters button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 22%,rgba(12,15,21,.75));color:#fff}
+.plannerList,.plannerDraftList{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.plannerIdea{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px;border:1px solid rgba(255,255,255,.15);border-radius:20px;background:rgba(26,30,40,.69)}
+.plannerIdea>input,.plannerTitleEditor input{min-width:0;width:100%;padding:12px 13px;border:1px solid rgba(255,255,255,.14);border-radius:13px;background:rgba(9,12,18,.65);color:#fff;font:inherit}
+.plannerIdeaActions{display:flex;align-items:center;gap:8px}
+.plannerSecondary{flex:none;padding:11px 13px;font-size:12px}
+.plannerRemove{width:38px;height:38px;flex:none;border:0;border-radius:13px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.72);font-size:24px;line-height:1;cursor:pointer}
 .plannerRemove:disabled{opacity:.4;cursor:not-allowed}
-.plannerDraft{padding:13px;border:1px solid var(--line);border-radius:16px;background:var(--card2)}
+.plannerDraft{padding:13px;border:1px solid rgba(255,255,255,.15);border-radius:20px;background:rgba(27,31,41,.7);transition:border-color .18s,background .18s}
+.plannerDraft.isSelected{border-color:color-mix(in srgb,var(--accent) 48%,rgba(255,255,255,.16));background:color-mix(in srgb,var(--accent) 10%,rgba(24,28,38,.78))}
+.plannerDraftSummary{display:flex;align-items:center;gap:10px;min-width:0}
+.plannerGoalMarker{width:12px;height:34px;flex:none;border-radius:999px;background:rgba(255,255,255,.18)}
+.plannerDraft.isSelected .plannerGoalMarker{background:var(--accent);box-shadow:0 0 16px color-mix(in srgb,var(--accent) 46%,transparent)}
+.plannerDraftSummaryText{display:grid;gap:4px;flex:1;min-width:0}
+.plannerDraftSummaryText strong{font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.plannerDraftSummaryText>span{color:rgba(255,255,255,.64);font-size:11px;line-height:1.3}
 .plannerSuggestionNote{margin:0 0 10px;color:var(--accent);font-size:11px;font-weight:800;line-height:1.4}
-.plannerDraftTop{display:flex;align-items:center;gap:8px}
-.plannerDraftTop>input{flex:1}
-.plannerSelected{display:flex;align-items:center;gap:6px;flex:none;color:var(--muted);font-size:12px;font-weight:800}
-.plannerSelected input{accent-color:var(--accent)}
-.plannerFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:11px}
-.plannerFields label{display:grid;gap:5px;color:var(--muted);font-size:11px;font-weight:800}
-.plannerFields select,.plannerFields input{padding:9px 10px;font-size:13px}
-.plannerError{padding:12px 14px;border-radius:12px;background:rgba(255,90,90,.12);color:#c33;font-size:13px}
-.plannerFooter{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 max(10px,env(safe-area-inset-bottom));background:transparent;backdrop-filter:none;border-top:0;color:var(--muted);font-size:12px}
-.plannerStart{flex:none;padding:13px 16px;font-size:14px;transition:transform .15s,filter .15s,background .15s}
+.plannerSelected{display:flex;align-items:center;gap:5px;flex:none;color:rgba(255,255,255,.74);font-size:11px;font-weight:800}
+.plannerSelected input{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+.plannerEdit{flex:none;border:1px solid rgba(255,255,255,.16);border-radius:11px;padding:8px 10px;background:rgba(9,12,18,.36);color:#fff;font:inherit;font-size:11px;font-weight:800;cursor:pointer}
+.plannerEdit:disabled{opacity:.45;cursor:not-allowed}
+.plannerTitleEditor{display:grid;gap:6px;margin-top:13px;color:rgba(255,255,255,.68);font-size:11px;font-weight:800}
+.plannerFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:11px}
+.plannerFields label{display:grid;gap:6px;color:rgba(255,255,255,.68);font-size:11px;font-weight:800}
+.plannerFields select,.plannerFields input{padding:11px 12px;font-size:13px}
+.plannerError{padding:12px 14px;border:1px solid rgba(255,100,100,.3);border-radius:14px;background:rgba(120,20,25,.5);color:#fff;font-size:13px}
+.plannerFooter{position:sticky;bottom:0;z-index:2;display:grid;gap:10px;margin:20px -18px 0;padding:12px 18px max(12px,env(safe-area-inset-bottom));background:rgba(9,11,16,.88);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid rgba(255,255,255,.16);color:rgba(255,255,255,.7);font-size:12px}
+.plannerStart{width:100%;padding:15px 16px;font-size:15px;transition:transform .15s,filter .15s,background .15s}
 .plannerLockButton{touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .plannerLockButton:active{transform:scale(.98);filter:brightness(.9)}
 .plannerLockButton:hover{filter:brightness(1.05)}
-@media(max-width:640px){.weeklyPlanner{padding-left:14px;padding-right:14px}.plannerSection{padding:13px}.plannerIdeaForm>div{display:grid}.plannerIdeaForm button{padding:12px}.plannerFields{grid-template-columns:repeat(2,minmax(0,1fr))}.plannerFooter{align-items:stretch;flex-direction:column}.plannerStart{width:100%}.plannerIdea{align-items:stretch;flex-wrap:wrap}.plannerIdea>input{width:100%;flex:1 1 calc(100% - 45px)}.plannerDraftTarget{grid-template-columns:1fr}.plannerDraftTarget select{max-width:none;width:100%}}
-@media(prefers-reduced-motion:reduce){.plannerLaunch{transition:none}}
+@media(max-width:640px){.weeklyPlanner{padding-left:14px;padding-right:14px}.plannerSection{padding:14px}.plannerDraftSummary{gap:7px}.plannerGoalMarker{width:8px}.plannerDraftSummaryText strong{font-size:14px}.plannerSelected{gap:4px;font-size:10px}.plannerSelected input{width:16px;height:16px}.plannerEdit{padding:8px}.plannerRemove{width:34px;height:36px}.plannerIdea{grid-template-columns:1fr}.plannerIdeaActions{justify-content:flex-start}.plannerFooter{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}.plannerFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.plannerLaunch,.weeklyPlanner,.weeklyPlannerInner,.gameWorkflow{transition:none;animation:none}}
 .authRecoveryLink{justify-self:start;border:0;padding:0;background:transparent;color:#c9ff54;font:inherit;font-size:13px;font-weight:800;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .authBackLink{margin:-8px 0 18px}
