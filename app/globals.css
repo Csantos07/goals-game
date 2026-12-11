@@ -663,7 +663,39 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .plannerLockButton{touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .plannerLockButton:active{transform:scale(.98);filter:brightness(.9)}
 .plannerLockButton:hover{filter:brightness(1.05)}
-@media(max-width:640px){.weeklyPlanner{padding-left:14px;padding-right:14px}.plannerSection{padding:14px}.plannerDraftSummary{gap:7px}.plannerGoalMarker{width:8px}.plannerDraftSummaryText strong{font-size:14px}.plannerSelected{gap:4px;font-size:10px}.plannerSelected input{width:16px;height:16px}.plannerEdit{padding:8px}.plannerRemove{width:34px;height:36px}.plannerIdea{grid-template-columns:1fr}.plannerIdeaActions{justify-content:flex-start}.plannerFooter{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}.plannerFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.plannerGameCard{margin:16px 0 20px;padding:18px;border:1px solid color-mix(in srgb,var(--line) 76%,transparent);border-radius:24px;background:color-mix(in srgb,var(--card) 86%,transparent);color:var(--text);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 14px 38px rgba(0,0,0,.14)}
+.plannerGameCardHead{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.plannerGameCardHead h2{max-width:480px;margin:0;font-size:clamp(27px,7vw,40px);line-height:1;letter-spacing:-.05em}
+.plannerGameCardHead .eyebrow{color:var(--accent)}
+.plannerGameIntro{margin:9px 0 16px;color:var(--muted);line-height:1.45}
+.plannerMemberFilters{gap:8px;padding-bottom:5px}
+.plannerMemberFilters button{display:flex;align-items:center;gap:8px;border-color:var(--line);background:color-mix(in srgb,var(--card2) 82%,transparent);color:var(--text);font-size:13px}
+.plannerMemberFilters button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 20%,var(--card));color:var(--text)}
+.plannerPlayerAvatar{display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:var(--accent);color:var(--accent-contrast);font-size:12px;font-weight:900}
+.plannerGoalSection+.plannerGoalSection{padding-top:20px;border-top:1px solid var(--line)}
+.plannerGoalSection .goalSectionHead h3{font-size:19px;letter-spacing:-.02em}
+.plannerGoalSection .goalSectionHead p{color:var(--muted);font-size:13px}
+.plannerDraft{border-color:var(--line);background:var(--card2);color:var(--text);box-shadow:none}
+.plannerDraft.isSelected{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 8%,var(--card2))}
+.plannerGoalMarker{background:var(--line)}
+.plannerDraftSummaryText>span,.plannerSelected,.plannerTitleEditor,.plannerFields label{color:var(--muted)}
+.plannerEdit{border-color:var(--line);background:var(--soft);color:var(--text)}
+.plannerRemove{background:var(--soft);color:var(--muted)}
+.plannerFields input,.plannerFields select,.plannerTitleEditor input{border-color:var(--line);background:var(--input);color:var(--text)}
+.plannerQuickAdd{display:grid;gap:13px;margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:17px;background:color-mix(in srgb,var(--card2) 86%,transparent)}
+.plannerQuickAddTitle{display:grid;gap:7px;color:var(--muted);font-size:12px;font-weight:800}
+.plannerQuickAddTitle input{width:100%;min-width:0;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:var(--input);color:var(--text);font:inherit}
+.plannerQuickAddTitle input::placeholder{color:var(--muted)}
+.plannerQuickAddChoice{display:grid;gap:7px;color:var(--muted);font-size:12px;font-weight:800}
+.plannerQuickAddChoice .seg button{font-size:13px}
+.plannerQuickAddHint{margin:0;color:var(--muted);font-size:12px}
+.plannerQuickAddActions{display:flex;align-items:center;gap:9px}
+.plannerQuickAddSubmit,.plannerQuickAddCancel{padding:11px 14px;border:1px solid var(--buttonLine);border-radius:12px;background:var(--accent);color:var(--accent-contrast);font:inherit;font-weight:850;cursor:pointer}
+.plannerQuickAddCancel{background:var(--button);color:var(--text)}
+.plannerQuickAddSubmit:disabled,.plannerQuickAddCancel:disabled{opacity:.5;cursor:not-allowed}
+.plannerSelectionCount{margin:16px 0 0;color:var(--muted);font-size:12px;font-weight:700}
+.plannerFooter{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-top:0;color:var(--muted)}
+@media(max-width:640px){.weeklyPlanner{padding-left:14px;padding-right:14px}.plannerSection{padding:14px}.plannerGameCard{padding:14px}.plannerGameCardHead{align-items:center;gap:9px}.plannerGameCardHead h2{font-size:27px}.plannerGameCardHead .add{padding:9px 10px;font-size:12px;white-space:nowrap}.plannerDraftSummary{gap:7px}.plannerGoalMarker{width:8px}.plannerDraftSummaryText strong{font-size:14px}.plannerSelected{gap:4px;font-size:10px}.plannerSelected input{width:16px;height:16px}.plannerEdit{padding:8px}.plannerRemove{width:34px;height:36px}.plannerFooter{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}.plannerFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.plannerLaunch,.weeklyPlanner,.weeklyPlannerInner,.gameWorkflow{transition:none;animation:none}}
 .authRecoveryLink{justify-self:start;border:0;padding:0;background:transparent;color:#c9ff54;font:inherit;font-size:13px;font-weight:800;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .authBackLink{margin:-8px 0 18px}
