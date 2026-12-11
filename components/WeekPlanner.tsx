@@ -219,10 +219,6 @@ export default function WeekPlanner({
       return;
     }
     const otherPlayer = members.find(member => member.id !== playerId);
-    if (category === "challenge" && playerId !== currentUserId) {
-      setError("Draft challenge ideas for Lindsey in your conversation with her.");
-      return;
-    }
     setSaving(true);
     setError("");
     const { error: insertError } = await supabase.from("weekly_plan_entries").insert({
@@ -277,10 +273,6 @@ export default function WeekPlanner({
     if (!editingDraft || !editDraftTitle.trim() || saving) return;
     const playerId = editingDraft.player_id ?? currentUserId;
     const otherPlayer = members.find(member => member.id !== playerId);
-    if (editDraftCategory === "challenge" && playerId !== currentUserId) {
-      setError("Draft challenge ideas for Lindsey in your conversation with her.");
-      return;
-    }
     const points = Number(editDraftPoints);
     if (!Number.isInteger(points) || points < 1 || points > 1000) {
       setError("Points must be between 1 and 1,000.");
@@ -397,7 +389,6 @@ export default function WeekPlanner({
   function renderQuickAdd(placement: "top" | DraftCategory) {
     if (quickAdd !== placement) return null;
     const category = placement === "top" ? quickAddCategory : placement;
-    const canAddChallenge = selectedPlayerId === currentUserId;
     return (
       <form className="plannerQuickAdd" onSubmit={event => void addDraftGoal(event)}>
         <label className="plannerQuickAddTitle">
@@ -416,12 +407,14 @@ export default function WeekPlanner({
             <span>What kind of goal?</span>
             <div className="seg">
               <button type="button" className={category === "self" ? "selected" : ""} onClick={() => setQuickAddCategory("self")}>Self-selected</button>
-              <button type="button" className={category === "challenge" ? "selected" : ""} onClick={() => setQuickAddCategory("challenge")} disabled={!canAddChallenge}>Challenge</button>
+              <button type="button" className={category === "challenge" ? "selected" : ""} onClick={() => setQuickAddCategory("challenge")}>Challenge</button>
             </div>
           </div>
         )}
-        {category === "challenge" && selectedPlayerId === currentUserId && (
-          <p className="plannerQuickAddHint">Your challenge. It will appear in My Goals when next week starts.</p>
+        {category === "challenge" && (
+          <p className="plannerQuickAddHint">{selectedPlayerId === currentUserId
+            ? "Your challenge. It will appear in My Goals when next week starts."
+            : `A draft challenge for ${selectedPlayerName}. They can review and lock their own goals.`}</p>
         )}
         <div className="plannerQuickAddChoice">
           <span>How does it score?</span>
@@ -431,7 +424,7 @@ export default function WeekPlanner({
           </div>
         </div>
         <div className="plannerQuickAddActions">
-          <button className="plannerQuickAddSubmit" type="submit" disabled={isStarted || saving || !newGoalTitle.trim() || lockedMemberIds.includes(selectedPlayerId) || (category === "challenge" && !canAddChallenge)}>
+          <button className="plannerQuickAddSubmit" type="submit" disabled={isStarted || saving || !newGoalTitle.trim() || lockedMemberIds.includes(selectedPlayerId)}>
             {saving ? "Adding…" : "Add to next week"}
           </button>
           <button className="plannerQuickAddCancel" type="button" onClick={() => setQuickAdd(null)}>Cancel</button>
@@ -542,17 +535,17 @@ export default function WeekPlanner({
                     <h3 id="planner-challenges-title">Challenges</h3>
                     <p>{selectedPlayerId === currentUserId
                       ? "Personal challenges you want to take on next week."
-                      : "Challenge ideas for Lindsey are best discussed together for now."}</p>
+                      : `Draft challenge ideas for ${selectedPlayerName} to review.`}</p>
                   </div>
                   <button className="miniAdd" type="button" aria-label="Add a challenge goal"
-                    onClick={() => openQuickAdd("challenge")} disabled={isStarted || lockedMemberIds.includes(selectedPlayerId) || selectedPlayerId !== currentUserId}>＋</button>
+                    onClick={() => openQuickAdd("challenge")} disabled={isStarted || lockedMemberIds.includes(selectedPlayerId)}>＋</button>
                 </div>
                 {renderQuickAdd("challenge")}
                 <div className="goals">
                   {challengeDrafts.length ? (
                     <ul className="plannerDraftList">{challengeDrafts.map(renderDraft)}</ul>
                   ) : (
-                    <button className="emptyGoals" type="button" onClick={() => openQuickAdd("challenge")} disabled={isStarted || lockedMemberIds.includes(selectedPlayerId) || selectedPlayerId !== currentUserId}>
+                    <button className="emptyGoals" type="button" onClick={() => openQuickAdd("challenge")} disabled={isStarted || lockedMemberIds.includes(selectedPlayerId)}>
                       ＋ Add a challenge here
                     </button>
                   )}
