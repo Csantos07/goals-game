@@ -19,6 +19,7 @@ type PlanEntry = {
   entry_type: "idea" | "draft";
   player_id: string | null;
   assigned_by: string | null;
+  draft_category: DraftCategory;
   goal_type: "oneTime" | "daily" | null;
   points: number | null;
   is_selected: boolean;
@@ -132,7 +133,7 @@ export default function WeekPlanner({
       setLockedMemberIds((locks ?? []).map(lock => lock.player_id));
 
       const { data, error: entriesError } = await supabase.from("weekly_plan_entries")
-        .select("id, plan_id, title, entry_type, player_id, assigned_by, goal_type, points, is_selected, created_by, drafted_by, updated_at")
+        .select("id, plan_id, title, entry_type, player_id, assigned_by, draft_category, goal_type, points, is_selected, created_by, drafted_by, updated_at")
         .eq("plan_id", savedPlan.id)
         .order("created_at", { ascending: true });
       if (entriesError) throw entriesError;
@@ -162,7 +163,7 @@ export default function WeekPlanner({
                 is_selected: goal.player_id === currentUserId,
                 created_by: currentUserId
               })))
-              .select("id, plan_id, title, entry_type, player_id, assigned_by, goal_type, points, is_selected, created_by, drafted_by, updated_at");
+              .select("id, plan_id, title, entry_type, player_id, assigned_by, draft_category, goal_type, points, is_selected, created_by, drafted_by, updated_at");
             if (carryError) throw carryError;
             planEntries = [...planEntries, ...((carriedDrafts ?? []) as PlanEntry[])];
           }
@@ -218,8 +219,8 @@ export default function WeekPlanner({
       return;
     }
     const otherPlayer = members.find(member => member.id !== playerId);
-    if (category === "challenge" && !otherPlayer) {
-      setError("A challenge needs another player to set it.");
+    if (category === "challenge" && playerId !== currentUserId) {
+      setError("Draft challenge ideas for Lindsey in your conversation with her.");
       return;
     }
     setSaving(true);
@@ -229,7 +230,8 @@ export default function WeekPlanner({
       title: newGoalTitle.trim(),
       entry_type: "draft",
       player_id: playerId,
-      assigned_by: category === "self" ? playerId : otherPlayer?.id,
+      assigned_by: category === "self" || playerId === currentUserId ? playerId : otherPlayer?.id,
+      draft_category: category,
       goal_type: newGoalType,
       points: newGoalType === "daily" ? 10 : 50,
       is_selected: playerId === currentUserId,
@@ -264,7 +266,7 @@ export default function WeekPlanner({
     const playerId = entry.player_id ?? currentUserId;
     setEditingDraft(entry);
     setEditDraftTitle(entry.title);
-    setEditDraftCategory((entry.assigned_by ?? playerId) === playerId ? "self" : "challenge");
+    setEditDraftCategory(entry.draft_category ?? ((entry.assigned_by ?? playerId) === playerId ? "self" : "challenge"));
     setEditDraftType(entry.goal_type ?? "oneTime");
     setEditDraftPoints(String(entry.points ?? 50));
     setError("");
@@ -275,8 +277,8 @@ export default function WeekPlanner({
     if (!editingDraft || !editDraftTitle.trim() || saving) return;
     const playerId = editingDraft.player_id ?? currentUserId;
     const otherPlayer = members.find(member => member.id !== playerId);
-    if (editDraftCategory === "challenge" && !otherPlayer) {
-      setError("A challenge needs another player to set it.");
+    if (editDraftCategory === "challenge" && playerId !== currentUserId) {
+      setError("Draft challenge ideas for Lindsey in your conversation with her.");
       return;
     }
     const points = Number(editDraftPoints);
@@ -287,7 +289,8 @@ export default function WeekPlanner({
     setSaving(true);
     const saved = await updateEntry(editingDraft.id, {
       title: editDraftTitle.trim(),
-      assigned_by: editDraftCategory === "self" ? playerId : otherPlayer?.id,
+      assigned_by: editDraftCategory === "self" || playerId === currentUserId ? playerId : otherPlayer?.id,
+      draft_category: editDraftCategory,
       goal_type: editDraftType,
       points
     });
@@ -378,8 +381,8 @@ export default function WeekPlanner({
   const selectedPlayerId = members.some(member => member.id === memberFilter) ? memberFilter : currentUserId;
   const selectedPlayerName = members.find(member => member.id === selectedPlayerId)?.displayName ?? "Player";
   const playerDrafts = drafts.filter(entry => entry.player_id === selectedPlayerId);
-  const selfDrafts = playerDrafts.filter(entry => (entry.assigned_by ?? selectedPlayerId) === selectedPlayerId);
-  const challengeDrafts = playerDrafts.filter(entry => (entry.assigned_by ?? selectedPlayerId) !== selectedPlayerId);
+  const selfDrafts = playerDrafts.filter(entry => (entry.draft_category ?? ((entry.assigned_by ?? selectedPlayerId) === selectedPlayerId ? "self" : "challenge")) === "self");
+  const challengeDrafts = playerDrafts.filter(entry => (entry.draft_category ?? ((entry.assigned_by ?? selectedPlayerId) === selectedPlayerId ? "self" : "challenge")) === "challenge");
   const isStarted = plan?.status === "started";
   const myGoalsLocked = lockedMemberIds.includes(currentUserId);
 
@@ -394,7 +397,7 @@ export default function WeekPlanner({
   function renderQuickAdd(placement: "top" | DraftCategory) {
     if (quickAdd !== placement) return null;
     const category = placement === "top" ? quickAddCategory : placement;
-    const otherPlayer = members.find(member => member.id !== selectedPlayerId);
+    const canAddChallenge = selectedPlayerId === currentUserId;
     return (
       <form className="plannerQuickAdd" onSubmit={event => void addDraftGoal(event)}>
         <label className="plannerQuickAddTitle">
@@ -413,15 +416,12 @@ export default function WeekPlanner({
             <span>What kind of goal?</span>
             <div className="seg">
               <button type="button" className={category === "self" ? "selected" : ""} onClick={() => setQuickAddCategory("self")}>Self-selected</button>
-              <button type="button" className={category === "challenge" ? "selected" : ""} onClick={() => setQuickAddCategory("challenge")} disabled={!otherPlayer}>Challenge</button>
+              <button type="button" className={category === "challenge" ? "selected" : ""} onClick={() => setQuickAddCategory("challenge")} disabled={!canAddChallenge}>Challenge</button>
             </div>
           </div>
         )}
-        {category === "challenge" && otherPlayer && (
-          <p className="plannerQuickAddHint">Challenge set by {otherPlayer.displayName}</p>
-        )}
-        {category === "challenge" && !otherPlayer && (
-          <p className="plannerQuickAddHint">Add a second player to this staging game before drafting challenges.</p>
+        {category === "challenge" && selectedPlayerId === currentUserId && (
+          <p className="plannerQuickAddHint">Your challenge. It will appear in My Goals when next week starts.</p>
         )}
         <div className="plannerQuickAddChoice">
           <span>How does it score?</span>
@@ -431,7 +431,7 @@ export default function WeekPlanner({
           </div>
         </div>
         <div className="plannerQuickAddActions">
-          <button className="plannerQuickAddSubmit" type="submit" disabled={isStarted || saving || !newGoalTitle.trim() || lockedMemberIds.includes(selectedPlayerId) || (category === "challenge" && !otherPlayer)}>
+          <button className="plannerQuickAddSubmit" type="submit" disabled={isStarted || saving || !newGoalTitle.trim() || lockedMemberIds.includes(selectedPlayerId) || (category === "challenge" && !canAddChallenge)}>
             {saving ? "Adding…" : "Add to next week"}
           </button>
           <button className="plannerQuickAddCancel" type="button" onClick={() => setQuickAdd(null)}>Cancel</button>
@@ -540,19 +540,19 @@ export default function WeekPlanner({
                 <div className="goalSectionHead">
                   <div>
                     <h3 id="planner-challenges-title">Challenges</h3>
-                    <p>{members.length < 2
-                      ? "Add a second player to this staging game to draft challenges."
-                      : `Goals set by another player for ${selectedPlayerId === currentUserId ? "you" : selectedPlayerName}.`}</p>
+                    <p>{selectedPlayerId === currentUserId
+                      ? "Personal challenges you want to take on next week."
+                      : "Challenge ideas for Lindsey are best discussed together for now."}</p>
                   </div>
                   <button className="miniAdd" type="button" aria-label="Add a challenge goal"
-                    onClick={() => openQuickAdd("challenge")} disabled={isStarted || lockedMemberIds.includes(selectedPlayerId) || members.length < 2}>＋</button>
+                    onClick={() => openQuickAdd("challenge")} disabled={isStarted || lockedMemberIds.includes(selectedPlayerId) || selectedPlayerId !== currentUserId}>＋</button>
                 </div>
                 {renderQuickAdd("challenge")}
                 <div className="goals">
                   {challengeDrafts.length ? (
                     <ul className="plannerDraftList">{challengeDrafts.map(renderDraft)}</ul>
                   ) : (
-                    <button className="emptyGoals" type="button" onClick={() => openQuickAdd("challenge")} disabled={isStarted || lockedMemberIds.includes(selectedPlayerId) || members.length < 2}>
+                    <button className="emptyGoals" type="button" onClick={() => openQuickAdd("challenge")} disabled={isStarted || lockedMemberIds.includes(selectedPlayerId) || selectedPlayerId !== currentUserId}>
                       ＋ Add a challenge here
                     </button>
                   )}
@@ -576,7 +576,7 @@ export default function WeekPlanner({
               <div className="seg">
                 <button type="button" className={editDraftCategory === "self" ? "selected" : ""} onClick={() => setEditDraftCategory("self")}>Self-selected</button>
                 <button type="button" className={editDraftCategory === "challenge" ? "selected" : ""}
-                  onClick={() => setEditDraftCategory("challenge")} disabled={!members.some(member => member.id !== (editingDraft.player_id ?? currentUserId))}>Challenge</button>
+                  onClick={() => setEditDraftCategory("challenge")} disabled={(editingDraft.player_id ?? currentUserId) !== currentUserId}>Challenge</button>
               </div>
               <p className="choiceLabel">How does it score?</p>
               <div className="seg">
