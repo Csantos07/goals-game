@@ -74,7 +74,11 @@ export default function WeekPlanner({
   const [quickAddCategory, setQuickAddCategory] = useState<DraftCategory>("self");
   const [newGoalTitle, setNewGoalTitle] = useState("");
   const [newGoalType, setNewGoalType] = useState<"oneTime" | "daily">("oneTime");
-  const [expandedDraftIds, setExpandedDraftIds] = useState<string[]>([]);
+  const [editingDraft, setEditingDraft] = useState<PlanEntry | null>(null);
+  const [editDraftTitle, setEditDraftTitle] = useState("");
+  const [editDraftCategory, setEditDraftCategory] = useState<DraftCategory>("self");
+  const [editDraftType, setEditDraftType] = useState<"oneTime" | "daily">("oneTime");
+  const [editDraftPoints, setEditDraftPoints] = useState("50");
   const [lockedMemberIds, setLockedMemberIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -241,15 +245,54 @@ export default function WeekPlanner({
     setSaving(false);
   }
 
-  async function updateEntry(id: string, changes: Partial<PlanEntry>) {
-    if (!plan || plan.status !== "planning") return;
+  async function updateEntry(id: string, changes: Partial<PlanEntry>): Promise<boolean> {
+    if (!plan || plan.status !== "planning") return false;
     setError("");
     const { error: updateError } = await supabase.from("weekly_plan_entries")
       .update({ ...changes, updated_at: new Date().toISOString() })
       .eq("id", id)
       .eq("plan_id", plan.id);
-    if (updateError) setError("Could not save that change.");
-    else await loadPlan();
+    if (updateError) {
+      setError("Could not save that change.");
+      return false;
+    }
+    await loadPlan();
+    return true;
+  }
+
+  function openDraftEditor(entry: PlanEntry) {
+    const playerId = entry.player_id ?? currentUserId;
+    setEditingDraft(entry);
+    setEditDraftTitle(entry.title);
+    setEditDraftCategory((entry.assigned_by ?? playerId) === playerId ? "self" : "challenge");
+    setEditDraftType(entry.goal_type ?? "oneTime");
+    setEditDraftPoints(String(entry.points ?? 50));
+    setError("");
+  }
+
+  async function saveDraftEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingDraft || !editDraftTitle.trim() || saving) return;
+    const playerId = editingDraft.player_id ?? currentUserId;
+    const otherPlayer = members.find(member => member.id !== playerId);
+    if (editDraftCategory === "challenge" && !otherPlayer) {
+      setError("A challenge needs another player to set it.");
+      return;
+    }
+    const points = Number(editDraftPoints);
+    if (!Number.isInteger(points) || points < 1 || points > 1000) {
+      setError("Points must be between 1 and 1,000.");
+      return;
+    }
+    setSaving(true);
+    const saved = await updateEntry(editingDraft.id, {
+      title: editDraftTitle.trim(),
+      assigned_by: editDraftCategory === "self" ? playerId : otherPlayer?.id,
+      goal_type: editDraftType,
+      points
+    });
+    if (saved) setEditingDraft(null);
+    setSaving(false);
   }
 
   async function deleteEntry(id: string) {
@@ -377,6 +420,9 @@ export default function WeekPlanner({
         {category === "challenge" && otherPlayer && (
           <p className="plannerQuickAddHint">Challenge set by {otherPlayer.displayName}</p>
         )}
+        {category === "challenge" && !otherPlayer && (
+          <p className="plannerQuickAddHint">Add a second player to this staging game before drafting challenges.</p>
+        )}
         <div className="plannerQuickAddChoice">
           <span>How does it score?</span>
           <div className="seg">
@@ -396,100 +442,36 @@ export default function WeekPlanner({
 
   function renderDraft(entry: PlanEntry) {
     const playerId = entry.player_id ?? selectedPlayerId;
-    const setBy = entry.assigned_by ?? playerId;
-    const otherMembers = members.filter(member => member.id !== playerId);
     const playerName = members.find(member => member.id === playerId)?.displayName ?? "Player";
     const creatorName = members.find(member => member.id === (entry.drafted_by ?? entry.created_by))?.displayName;
     const isSuggestion = (entry.drafted_by ?? entry.created_by) !== playerId;
     const ownerLocked = lockedMemberIds.includes(playerId);
-    const isExpanded = expandedDraftIds.includes(entry.id);
     const goalDetails = entry.goal_type === "daily"
       ? `Daily · ${entry.points ?? 10} pts/day`
       : `One-time · ${entry.points ?? 50} pts`;
+    const pointsLabel = entry.goal_type === "daily" ? `${entry.points ?? 10}/day` : `+${entry.points ?? 50}`;
     return (
-      <li className={"plannerDraft " + (entry.is_selected ? "isSelected" : "")} key={entry.id}>
-        {isSuggestion && <p className="plannerSuggestionNote">Suggested for {playerName}{creatorName ? ` by ${creatorName}` : ""}. {playerId === currentUserId ? "Include it to accept." : `${playerName} must include and lock it.`}</p>}
-        {ownerLocked && <p className="plannerSuggestionNote">{playerName}&apos;s goals are locked.</p>}
-        <div className="plannerDraftSummary">
-          <span className="plannerGoalMarker" aria-hidden="true" />
-          <div className="plannerDraftSummaryText">
-            <strong>{entry.title}</strong>
-            <span>{goalDetails}</span>
-          </div>
-          <label className="plannerSelected">
-            <input type="checkbox" checked={entry.is_selected} disabled={isStarted || ownerLocked || playerId !== currentUserId}
-              onChange={event => void updateEntry(entry.id, { is_selected: event.target.checked })} />
-            <span>{playerId === currentUserId ? (isSuggestion ? "Accept" : "Include") : "Awaiting"}</span>
-          </label>
-          <button type="button" className="plannerEdit" aria-expanded={isExpanded}
-            aria-label={(isExpanded ? "Finish editing " : "Edit ") + entry.title}
-            onClick={() => setExpandedDraftIds(ids => isExpanded ? ids.filter(id => id !== entry.id) : [...ids, entry.id])}
-            disabled={isStarted || ownerLocked}>
-            {isExpanded ? "Done" : "Edit"}
+      <li className={"goalCard plannerDraft " + (entry.is_selected ? "isSelected" : "")} key={entry.id}>
+        <div className="goalTop">
+          <button type="button" className={"check " + (entry.is_selected ? "plannerIncluded" : "")}
+            aria-label={(entry.is_selected ? "Exclude " : "Include ") + entry.title + " for next week"}
+            aria-pressed={entry.is_selected}
+            disabled={isStarted || ownerLocked || playerId !== currentUserId}
+            onClick={() => void updateEntry(entry.id, { is_selected: !entry.is_selected })}>
+            {entry.is_selected ? "✓" : ""}
           </button>
-          <button type="button" className="plannerRemove" aria-label={"Remove " + entry.title}
-            onClick={() => void deleteEntry(entry.id)} disabled={isStarted || ownerLocked}>×</button>
-        </div>
-        {isExpanded && <>
-          <label className="plannerTitleEditor">
-            Goal title
-            <input aria-label="Edit draft goal title" defaultValue={entry.title} maxLength={120}
-              key={entry.id + entry.updated_at} disabled={isStarted || ownerLocked}
-              onBlur={event => {
-                const value = event.currentTarget.value.trim();
-                if (value && value !== entry.title) void updateEntry(entry.id, { title: value });
-              }} />
-          </label>
-          <div className="plannerFields">
-            <label>
-              For
-              <select value={playerId} disabled={isStarted || ownerLocked}
-                onChange={event => {
-                  const nextPlayer = event.target.value;
-                  const nextAssigner = setBy === playerId
-                    ? nextPlayer
-                    : setBy === nextPlayer
-                      ? (members.find(member => member.id !== nextPlayer)?.id ?? nextPlayer)
-                      : setBy;
-                  void updateEntry(entry.id, { player_id: nextPlayer, assigned_by: nextAssigner, is_selected: false });
-                }}>
-                {members.map(member => <option key={member.id} value={member.id}>{member.displayName}</option>)}
-              </select>
-            </label>
-            <label>
-              Set by
-              <select value={setBy} disabled={isStarted || ownerLocked}
-                onChange={event => void updateEntry(entry.id, { assigned_by: event.target.value })}>
-                <option value={playerId}>Self-selected</option>
-                {otherMembers.map(member => <option key={member.id} value={member.id}>Challenge by {member.displayName}</option>)}
-              </select>
-            </label>
-            <label>
-              Type
-              <select value={entry.goal_type ?? "oneTime"} disabled={isStarted || ownerLocked}
-                onChange={event => {
-                  const type = event.target.value as "oneTime" | "daily";
-                  void updateEntry(entry.id, { goal_type: type, points: type === "daily" ? 10 : 50 });
-                }}>
-                <option value="oneTime">One-time</option>
-                <option value="daily">Daily</option>
-              </select>
-            </label>
-            <label>
-              Points
-              <input type="number" min="1" max="1000" defaultValue={entry.points ?? 50}
-                key={entry.id + "-points-" + entry.updated_at} disabled={isStarted || ownerLocked}
-                onBlur={event => {
-                  const value = Number(event.currentTarget.value);
-                  if (Number.isInteger(value) && value >= 1 && value <= 1000 && value !== entry.points) {
-                    void updateEntry(entry.id, { points: value });
-                  } else if (!Number.isInteger(value) || value < 1 || value > 1000) {
-                    event.currentTarget.value = String(entry.points ?? 50);
-                  }
-                }} />
-            </label>
+          <div className="goalText">
+            <b>{entry.title}</b>
+            <small>{goalDetails}</small>
           </div>
-        </>}
+          <span className="pts">{pointsLabel}</span>
+          <div className="goalActions">
+            <button type="button" onClick={() => openDraftEditor(entry)} aria-label={"Edit " + entry.title} title="Edit" disabled={isStarted || ownerLocked}>✎</button>
+            <button type="button" onClick={() => void deleteEntry(entry.id)} aria-label={"Delete " + entry.title} title="Delete" disabled={isStarted || ownerLocked}>⌫</button>
+          </div>
+        </div>
+        {isSuggestion && <p className="plannerSuggestionNote">Drafted for {playerName}{creatorName ? ` by ${creatorName}` : ""}. {playerId === currentUserId ? "Include it if you want it." : `${playerName} still reviews and locks their own goals.`}</p>}
+        {ownerLocked && <p className="plannerSuggestionNote">{playerName}&apos;s goals are locked.</p>}
       </li>
     );
   }
@@ -505,10 +487,10 @@ export default function WeekPlanner({
           </div>
         )}
 
-        <section className="plannerGameCard" aria-labelledby="planner-title">
+        <section className="card plannerGameCard" aria-labelledby="planner-title">
           <header className="plannerGameCardHead">
             <div>
-              <p className="eyebrow">NEXT WEEK · {targetWeekLabel.toUpperCase()}</p>
+              <p className="eyebrow">NEXT WEEK&apos;S DRAFT · {targetWeekLabel.toUpperCase()}</p>
               <h2 id="planner-title">Make your moves for next week.</h2>
             </div>
             <button className="add" type="button" onClick={() => openQuickAdd("top")} disabled={loading || isStarted}>
@@ -517,12 +499,13 @@ export default function WeekPlanner({
           </header>
           <p className="plannerGameIntro">Choose a player, keep what still fits, and draft what should change.</p>
 
-          <div className="plannerMemberFilters" role="group" aria-label="Choose whose goals to plan">
+          <div className="scoreboard multiplayer plannerPlayerTiles" role="group" aria-label="Choose whose goals to plan">
             {members.map(member => (
-              <button type="button" key={member.id} aria-pressed={selectedPlayerId === member.id}
+              <button type="button" key={member.id} className={"score " + (selectedPlayerId === member.id ? "active" : "")}
+                aria-pressed={selectedPlayerId === member.id}
                 onClick={() => { setMemberFilter(member.id); setQuickAdd(null); }}>
-                <span className="plannerPlayerAvatar" aria-hidden="true">{member.displayName[0]?.toUpperCase() ?? "?"}</span>
-                {member.displayName}
+                <span className="avatar" aria-hidden="true">{member.displayName[0]?.toUpperCase() ?? "?"}</span>
+                <span><small>Draft goals for</small><strong>{member.displayName}</strong><em>next week</em></span>
               </button>
             ))}
           </div>
@@ -557,7 +540,9 @@ export default function WeekPlanner({
                 <div className="goalSectionHead">
                   <div>
                     <h3 id="planner-challenges-title">Challenges</h3>
-                    <p>Goals set by another player for {selectedPlayerId === currentUserId ? "you" : selectedPlayerName}.</p>
+                    <p>{members.length < 2
+                      ? "Add a second player to this staging game to draft challenges."
+                      : `Goals set by another player for ${selectedPlayerId === currentUserId ? "you" : selectedPlayerName}.`}</p>
                   </div>
                   <button className="miniAdd" type="button" aria-label="Add a challenge goal"
                     onClick={() => openQuickAdd("challenge")} disabled={isStarted || lockedMemberIds.includes(selectedPlayerId) || members.length < 2}>＋</button>
@@ -577,6 +562,37 @@ export default function WeekPlanner({
           )}
           {!loading && <p className="plannerSelectionCount">{selectedCount} goals selected for next week</p>}
         </section>
+
+        {editingDraft && (
+          <div className="modalBack plannerEditModalBack" onClick={() => setEditingDraft(null)}>
+            <form className="modal" onClick={event => event.stopPropagation()} onSubmit={event => void saveDraftEdit(event)}>
+              <p className="eyebrow">EDIT GOAL · {selectedPlayerName.toUpperCase()}</p>
+              <h2>Change the play.</h2>
+              <label>
+                Goal
+                <input autoFocus value={editDraftTitle} onChange={event => setEditDraftTitle(event.target.value)} maxLength={120} required />
+              </label>
+              <p className="choiceLabel">Who set it?</p>
+              <div className="seg">
+                <button type="button" className={editDraftCategory === "self" ? "selected" : ""} onClick={() => setEditDraftCategory("self")}>Self-selected</button>
+                <button type="button" className={editDraftCategory === "challenge" ? "selected" : ""}
+                  onClick={() => setEditDraftCategory("challenge")} disabled={!members.some(member => member.id !== (editingDraft.player_id ?? currentUserId))}>Challenge</button>
+              </div>
+              <p className="choiceLabel">How does it score?</p>
+              <div className="seg">
+                <button type="button" className={editDraftType === "oneTime" ? "selected" : ""} onClick={() => { setEditDraftType("oneTime"); setEditDraftPoints("50"); }}>One-time · 50 pts</button>
+                <button type="button" className={editDraftType === "daily" ? "selected" : ""} onClick={() => { setEditDraftType("daily"); setEditDraftPoints("10"); }}>Daily · 10/day</button>
+              </div>
+              <label>
+                Points
+                <input type="number" min="1" max="1000" value={editDraftPoints} onChange={event => setEditDraftPoints(event.target.value)} required />
+              </label>
+              {error && <p className="plannerError" role="alert">{error}</p>}
+              <button className="primary" type="submit" disabled={saving || !editDraftTitle.trim()}>{saving ? "Saving…" : "Save changes"}</button>
+              <button className="plannerQuickAddCancel plannerModalCancel" type="button" onClick={() => setEditingDraft(null)}>Cancel</button>
+            </form>
+          </div>
+        )}
 
         {error && <p className="plannerError" role="alert">{error}</p>}
         {notice && <p className="plannerNotice" role="status">{notice}</p>}
