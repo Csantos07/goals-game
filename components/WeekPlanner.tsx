@@ -163,7 +163,15 @@ export default function WeekPlanner({
       }
       setEntries(planEntries);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Could not load the weekly plan.");
+      console.error("Week planner failed to load:", loadError);
+      const details = loadError instanceof Error
+        ? loadError.message
+        : loadError && typeof loadError === "object" && "message" in loadError
+          ? String(loadError.message)
+          : "";
+      setError(details
+        ? `Could not load the weekly plan: ${details}`
+        : "Could not load the weekly plan. Please try again.");
     } finally {
       setLoading(false);
     }
