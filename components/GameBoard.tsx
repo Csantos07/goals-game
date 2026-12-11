@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import SessionBar from "@/components/SessionBar";
+import WeekPlanner from "@/components/WeekPlanner";
 import { createClient } from "@/lib/supabase/client";
 
 type AssignedBy = "self" | "challenge";
@@ -72,8 +73,8 @@ function parseLocalDate(value: string) {
   return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0, 0);
 }
 
-function getWeekStart() {
-  const now = new Date();
+function getWeekStart(today: string) {
+  const now = parseLocalDate(today);
   const jsDay = now.getDay();
   const diffToMonday = jsDay === 0 ? -6 : 1 - jsDay;
   const monday = new Date(now);
@@ -88,9 +89,24 @@ function addDays(value: string, days: number) {
   return formatLocalDate(date);
 }
 
-function getCurrentDayKey(): DayKey {
-  const jsDay = new Date().getDay();
+function getCurrentDayKey(today: string): DayKey {
+  const jsDay = parseLocalDate(today).getDay();
   return DAYS[(jsDay + 6) % 7];
+}
+
+function changeTestDate(date: string, firstVisit = false) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("testDate", date);
+  if (firstVisit) url.searchParams.set("testFirstVisit", "1");
+  else url.searchParams.delete("testFirstVisit");
+  window.location.assign(url.toString());
+}
+
+function removeTestDate() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("testDate");
+  url.searchParams.delete("testFirstVisit");
+  window.location.assign(url.toString());
 }
 
 function getWeekLabel(weekStart: string) {
@@ -175,7 +191,10 @@ export default function GameBoard({
   groupName,
   inviteCode,
   members,
-  gameOptions
+  gameOptions,
+  simulatedDate,
+  testFirstVisit,
+  testToolsEnabled
 }: {
   currentUserId: string;
   displayName: string;
@@ -184,12 +203,17 @@ export default function GameBoard({
   inviteCode: string;
   members: Member[];
   gameOptions: Array<{ id: string; name: string }>;
+  simulatedDate: string | null;
+  testFirstVisit: boolean;
+  testToolsEnabled: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
-  const weekStart = useMemo(() => getWeekStart(), []);
+  const realToday = formatLocalDate(new Date());
+  const currentDate = simulatedDate ?? realToday;
+  const weekStart = useMemo(() => getWeekStart(currentDate), [currentDate]);
   const weekLabel = useMemo(() => getWeekLabel(weekStart), [weekStart]);
-  const today = getCurrentDayKey();
-  const isSunday = new Date().getDay() === 0;
+  const today = getCurrentDayKey(currentDate);
+  const isSunday = parseLocalDate(currentDate).getDay() === 0;
   const migrationAttempted = useRef(false);
   const privateThemesHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const privateThemeRevealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -210,6 +234,7 @@ export default function GameBoard({
   const [showEnvelopes, setShowEnvelopes] = useState(false);
   const [showPot, setShowPot] = useState(false);
   const [showWeekResult, setShowWeekResult] = useState(false);
+  const [showWeekPlanner, setShowWeekPlanner] = useState(false);
   const [potCents, setPotCents] = useState(0);
   const [potInput, setPotInput] = useState("");
   const [editingContribution, setEditingContribution] = useState(false);
@@ -425,6 +450,33 @@ export default function GameBoard({
           week = retry.data;
         } else {
           week = insertedWeek;
+
+          // A new Monday starts with last week's active goals, but with fresh
+          // completion state. A locked planner week already has goals and skips this.
+          const { data: previousWeek } = await supabase.from("weeks")
+            .select("id")
+            .eq("group_id", groupId)
+            .eq("starts_on", addDays(weekStart, -7))
+            .maybeSingle();
+          if (previousWeek) {
+            const { data: previousGoals } = await supabase.from("goals")
+              .select("player_id, assigned_by, title, goal_type, points")
+              .eq("week_id", previousWeek.id)
+              .is("archived_at", null)
+              .order("created_at", { ascending: true });
+            if (previousGoals?.length) {
+              await supabase.from("goals").insert(previousGoals.map(goal => ({
+                week_id: insertedWeek.id,
+                player_id: goal.player_id,
+                assigned_by: goal.assigned_by,
+                title: goal.title,
+                goal_type: goal.goal_type,
+                points: goal.points
+              })));
+            }
+            await supabase.from("weeks").update({ status: "closed", closed_at: new Date().toISOString() })
+              .eq("id", previousWeek.id).eq("status", "active");
+          }
         }
       }
 
@@ -435,6 +487,7 @@ export default function GameBoard({
           .from("goals")
           .select("id, player_id, assigned_by, title, goal_type, points, completed_at, created_at")
           .eq("week_id", week.id)
+          .is("archived_at", null)
           .order("created_at", { ascending: true }),
         supabase
           .from("user_preferences")
@@ -656,7 +709,7 @@ export default function GameBoard({
     if (previousError || !previous) { settlementWeekId.current = null; setPotReady(false); return; }
     settlementWeekId.current = previous.id;
     const [goalResponse, contributionResponse, allocationResponse] = await Promise.all([
-      supabase.from("goals").select("id, player_id, goal_type, points, completed_at").eq("week_id", previous.id),
+      supabase.from("goals").select("id, player_id, goal_type, points, completed_at").eq("week_id", previous.id).is("archived_at", null),
       supabase.from("weekly_contributions").select("profile_id, amount_cents").eq("week_id", previous.id),
       supabase.from("weekly_allocations").select("profile_id, amount_cents").eq("week_id", previous.id)
     ]);
@@ -783,13 +836,15 @@ export default function GameBoard({
   useEffect(() => {
     if (!ready || !potReady || !settlementWeekId.current) return;
     const previousWeek = settlementWeekStart;
-    if (lastCelebratedWeek === previousWeek) return;
+    if (lastCelebratedWeek === previousWeek && !testFirstVisit) return;
     setShowWeekResult(true);
-    setLastCelebratedWeek(previousWeek);
-    void persistPreferences({ lastCelebratedWeek: previousWeek });
+    if (!testFirstVisit && !simulatedDate) {
+      setLastCelebratedWeek(previousWeek);
+      void persistPreferences({ lastCelebratedWeek: previousWeek });
+    }
   // Keep an unsettled result available after Monday if the user misses that day.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, potReady, lastCelebratedWeek, settlementWeekStart]);
+  }, [ready, potReady, lastCelebratedWeek, settlementWeekStart, testFirstVisit, simulatedDate]);
 
   useEffect(() => {
     if (!ready) return;
@@ -1347,6 +1402,7 @@ export default function GameBoard({
       )}
 
       <main className="shell">
+        <div className={"gameWorkflow" + (showWeekPlanner ? " isTucked" : "")} aria-hidden={showWeekPlanner}>
         <button
           className={"menuButton menuOverlay " + (menuButtonVisible ? "visible" : "hidden") + " " + (showMenu ? "open" : "")}
           onClick={() => setShowMenu(value => !value)}
@@ -1381,6 +1437,35 @@ export default function GameBoard({
             <p className="sub">{weekLabel} · Today is {today}</p>
           </div>
         </header>
+
+        {testToolsEnabled && (
+          <section className="testClock" aria-label="Test date controls">
+            <div>
+              <p className="eyebrow">PREVIEW TEST TOOLS</p>
+              <p className="testClockDescription">
+                {simulatedDate ? "Simulating " + simulatedDate : "Using today's date"}
+                {testFirstVisit ? " · replaying first-visit celebration" : ""}
+              </p>
+            </div>
+            <form
+              className="testClockControls"
+              onSubmit={event => {
+                event.preventDefault();
+                const formData = new FormData(event.currentTarget);
+                const date = String(formData.get("testDate") || "");
+                if (date) changeTestDate(date);
+              }}
+            >
+              <label htmlFor="test-date">Simulate date</label>
+              <input id="test-date" name="testDate" type="date" defaultValue={simulatedDate ?? ""} required />
+              <button type="submit">Load day</button>
+              <button type="button" onClick={() => changeTestDate(simulatedDate ?? currentDate, true)}>
+                Reload as first visit
+              </button>
+              {simulatedDate && <button type="button" onClick={removeTestDate}>Use real date</button>}
+            </form>
+          </section>
+        )}
 
         {syncError && (
           <button className="syncNotice" onClick={() => void loadData(false)}>
@@ -1761,6 +1846,22 @@ export default function GameBoard({
           <button className="closeWeek" onClick={() => setShowWeekResult(true)}>
             🏁 View last week&apos;s result
           </button>
+        )}
+
+        <button className="plannerLaunch" onClick={() => setShowWeekPlanner(true)}>
+          🗓️ Plan next week
+        </button>
+        </div>
+
+        {showWeekPlanner && (
+          <WeekPlanner
+            groupId={groupId}
+            currentUserId={currentUserId}
+            currentWeekStart={weekStart}
+            initialPlayerId={activeMember?.id ?? currentUserId}
+            members={members}
+            onClose={() => setShowWeekPlanner(false)}
+          />
         )}
 
         {showPot && (
